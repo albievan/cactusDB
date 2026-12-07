@@ -50,4 +50,16 @@ func TestProjectFormatFunctions(t *testing.T) {
 	if err != nil || a != "Frank Ostoja" || b != "stkNo" || c != "2026-Nov-05" || e != "not a date" || n != "R 1,234.50" || z != nil {
 		t.Errorf("in SQLite: %q %q %q %q %q %v (%v)", a, b, c, e, n, z, err)
 	}
+	// cdb_join: NULL and empty values are left out with their separator.
+	for q, want := range map[string]string{
+		`cdb_join('a', ', ', NULL, ' - ', 'c')`:           "a - c",
+		`cdb_join(NULL, ', ', '', char(10), 'b', ';', 7)`: "b;7",
+		`cdb_join(NULL, ', ', NULL)`:                      "",
+		`cdb_join('x')`:                                   "x",
+	} {
+		var got string
+		if err := db.QueryRow("SELECT " + q).Scan(&got); err != nil || got != want {
+			t.Errorf("%s = %q, want %q (%v)", q, got, want, err)
+		}
+	}
 }

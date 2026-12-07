@@ -574,8 +574,17 @@
   .prjdesign .ro { color: var(--muted); padding: 6px; }
   .prjdesign .coltype { color: var(--muted); font-size: 11px; }
   dialog.dlg.pqcase { width: min(660px, calc(100vw - 32px)); }
-  dialog.dlg.pqconcat { width: min(620px, calc(100vw - 32px)); }
-  .pqconcat #pqConcatRows td:first-child { width: 100%; }
+  dialog.dlg.pqconcat { width: min(900px, calc(100vw - 32px)); }
+  .pqconcat .pqjoin { width: 100%; }
+  .pqconcat .pqjoin th { font-weight: normal; color: var(--muted); font-size: 12px; text-align: left; padding: 0 4px 2px; }
+  .pqconcat #pqConcatRows td { padding: 2px 4px 2px 0; vertical-align: middle; }
+  .pqconcat #pqConcatRows td:nth-child(2) { width: 40%; }
+  .pqconcat #pqConcatRows td.pqfns { width: 40%; white-space: nowrap; }
+  .pqconcat #pqConcatRows .pqchain { font-size: 12px; margin-right: 4px; white-space: normal; }
+  .pqconcat #pqConcatRows .pqfn { display: inline-block; width: auto; max-width: 150px; }
+  .pqconcat #pqConcatRows .pqsep { width: 90px; }
+  .pqconcat #pqConcatRows .pqgrip { cursor: grab; color: var(--muted); padding: 0 4px; user-select: none; }
+  .pqconcat #pqConcatRows tr.dragging { opacity: .45; }
   .pqconcat #pqConcatRows .btn-link { padding: 0 5px; }
   .pqconcat .pqconcatopts { margin-top: 10px; display: grid; gap: 4px; }
   .pqconcat .pqconcatopts .form-check { display: flex; align-items: center; gap: 6px; padding: 0; margin: 4px 0 0; }
@@ -2755,12 +2764,12 @@
     <h3 id="pqConcatTitle">Concatenate: join columns and text</h3>
     <label class="form-label" for="pqConcatName">Name in the output</label>
     <input class="form-control form-control-sm" id="pqConcatName" maxlength="100" spellcheck="false" placeholder="e.g. Full name">
-    <p class="sdtext">The parts, in order: a column's value or text of your own; ↑ ↓ change the order.</p>
-    <table class="pqcaserows"><tbody id="pqConcatRows"></tbody></table>
+    <p class="sdtext">The parts, in order: a column's value (with functions, applied first to last, e.g. TRIM then camelCase) or text of your own. Drag ⠿ or use ↑ ↓ to change the order.</p>
+    <table class="pqcaserows pqjoin"><thead><tr><th></th><th>Column or text</th><th>Functions, in order</th><th>Separator in front</th><th colspan="3"></th></tr></thead><tbody id="pqConcatRows"></tbody></table>
     <button class="btn btn-sm btn-outline-secondary" type="button" id="pqConcatAddCol"><i class="bi bi-plus" aria-hidden="true"></i> Column</button>
     <button class="btn btn-sm btn-outline-secondary" type="button" id="pqConcatAddText"><i class="bi bi-plus" aria-hidden="true"></i> Text</button>
     <div class="pqconcatopts">
-      <label class="form-label" for="pqConcatSep">Between the parts <span class="hint">(optional: a space, “, ”, “ - ”…; <code>\n</code> a new line, <code>\t</code> a tab)</span></label>
+      <label class="form-label" for="pqConcatSep">Default separator between the parts <span class="hint">(where a part has none of its own; a space, “, ”, “ - ”…; <code>\n</code> a new line, <code>\t</code> a tab)</span></label>
       <span class="pqconcatsep"><input class="form-control form-control-sm" id="pqConcatSep" spellcheck="false" placeholder="nothing">
       <select class="form-select form-select-sm" id="pqConcatSpecial" title="Put a special character between the parts" aria-label="A special character between the parts"><option value="">Special…</option><option value="\n">New line</option><option value=", \n">Comma, new line</option><option value="\n\n">Empty line</option><option value="\t">Tab</option><option value=" ">Space</option><option value=", ">Comma</option><option value=" - ">Dash</option><option value=" | ">Bar</option><option value="; ">Semicolon</option></select></span>
       <p class="hint">A column without a value (NULL or empty) is left out, with its separator: “a, b”, not “a, , , b”.</p>
@@ -5565,15 +5574,40 @@ function pqConcatTextOf(x) {
   }
   return null;
 }
-// With a separator, it goes only between parts that have a value: each column
-// gets it in front when it isn't NULL or empty (IFNULL(', ' || NULLIF(x, ''), '')),
-// text of your own always, and substr drops the one in front of the first part:
-// "a, b" rather than "a, , , b".
+// Each part is {t: "col", v: "a.x", fns: [functions, innermost first]} or
+// {t: "text", v}, and sep: the separator in front of it (null: the default).
+// cdb_join (projectfuncs.go) leaves a NULL or empty value out with the
+// separator in front of it, so it is "a, b" rather than "a, , , b".
+const pqJoinSep = (s) => s === "" ? "''" : pqConcatText(s);
 function pqConcatSql(parts, sep) {
-  if (sep === "") return parts.map((p) => p.t === "col" ? `IFNULL(${p.v}, '')` : pqConcatText(p.v)).join(" || ");
-  const s = pqConcatText(sep);
-  const body = parts.map((p) => p.t === "col" ? `IFNULL(${s} || NULLIF(${p.v}, ''), '')` : pqConcatText(sep + p.v)).join(" || ");
-  return `substr(${body}, ${[...sep].length + 1})`;
+  const args = [];
+  parts.forEach((p, i) => {
+    if (i) args.push(pqJoinSep(p.sep !== null && p.sep !== undefined ? p.sep : sep));
+    args.push(p.t === "col" ? pqFnApply(p.fns, p.v) : pqConcatText(p.v));
+  });
+  return `cdb_join(${args.join(", ")})`;
+}
+// pqJoinParse reads cdb_join(part, sep, part …): {parts, sep}, the separator
+// used most being the default; or null.
+function pqJoinParse(e) {
+  const m = /^cdb_join\s*\(([\s\S]*)\)$/i.exec(e);
+  if (!m) return null;
+  const a = pqSplitTop(m[1], ",");
+  if (a.length < 3 || a.length % 2 === 0) return null;
+  const parts = [], seps = [];
+  for (let i = 0; i < a.length; i++) {
+    const tx = pqConcatTextOf(a[i]);
+    if (i % 2) { if (tx === null) return null; seps.push(tx); continue; }
+    if (tx !== null) { parts.push({ t: "text", v: tx }); continue; }
+    const f = pqFnParse(a[i]);
+    if (!f) return null;
+    parts.push({ t: "col", v: `${pqIdent(f.table)}.${pqIdent(f.col)}`, fns: f.fns });
+  }
+  const n = new Map();
+  for (const x of seps) n.set(x, (n.get(x) || 0) + 1);
+  const sep = [...n.entries()].sort((x, y) => y[1] - x[1])[0][0];
+  parts.forEach((p, i) => { p.sep = i && seps[i - 1] !== sep ? seps[i - 1] : null; });
+  return { parts, sep };
 }
 // pqSplitTop splits SQL at a top-level operator (outside quotes and parentheses).
 function pqSplitTop(e, op) {
@@ -5628,6 +5662,8 @@ function pqConcatSkipParse(e) {
 }
 function pqConcatParse(e) {
   e = String(e || "").trim();
+  const join = pqJoinParse(e);
+  if (join) return join;
   const skip = pqConcatSkipParse(e);
   if (skip) return skip;
   const xs = pqSplitTop(e, "||");
@@ -5652,55 +5688,100 @@ function pqConcatParse(e) {
   return { parts, sep: "" };
 }
 // pqConcatDialog asks for the parts: resolves {expr, name}, or null on Cancel.
+// Each column can have functions of its own (TRIM, then camelCase …) and each
+// part a separator of its own in front of it; empty is the default one.
+const PQ_JOIN_TEXT = "\u0001text";
 function pqConcatDialog(init = {}) {
   return new Promise((resolve) => {
     const d = $("pqConcatDialog"), body = $("pqConcatRows");
     const allCols = pq.model.tables.flatMap((t) => (pqColsOf(t) || []).map((x) => `${pqIdent(t.alias)}.${pqIdent(x.name)}`));
     const norm = (v) => pqKey(String(v).replace(/\s+/g, ""));
-    const colOpts = (v) => allCols.map((c) => `<option${norm(c) === norm(v) ? " selected" : ""}>${esc(c)}</option>`).join("") +
-      (v && !allCols.some((c) => norm(c) === norm(v)) ? `<option selected>${esc(v)}</option>` : "");
-    const row = (p) => `<tr data-t="${p.t}"><td>${p.t === "col"
-      ? `<select class="form-select form-select-sm" aria-label="A column">${colOpts(p.v)}</select>`
-      : `<input class="form-control form-control-sm" value="${esc(pqEsc(p.v))}" spellcheck="false" placeholder="text (\\n: a new line)" aria-label="Text" title="Text of your own; \\n is a new line, \\t a tab">`}</td>` +
+    const colOpts = (v) => `<option value=""${v ? "" : " selected"}>choose a column…</option>` +
+      allCols.map((c) => `<option${v && norm(c) === norm(v) ? " selected" : ""}>${esc(c)}</option>`).join("") +
+      (v && !allCols.some((c) => norm(c) === norm(v)) ? `<option selected>${esc(v)}</option>` : "") +
+      `<option value="${PQ_JOIN_TEXT}">✎ text of your own…</option>`;
+    const fnOpts = `<option value="">+ function…</option>` + PQ_FNS.filter((x) => x.p === undefined).map((x) => `<option value="${x.k}">${esc(x.label)}</option>`).join("") +
+      `<optgroup label="Formats">${PQ_FN_PRESETS.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</optgroup>`;
+    const fnCell = (fns) => `<span class="pqchain" title="The functions, first to last: ${esc(pqFnText(fns) || "none")}">${fns.length ? esc(pqFnText(fns)) : ""}</span>` +
+      (fns.length ? `<button type="button" class="btn btn-sm btn-link" data-a="nofn" title="Take the last function off" aria-label="Take the last function off">⌫</button>` : "") +
+      `<select class="form-select form-select-sm pqfn" aria-label="Add a function" title="Add a function: it works on the value after the ones before it, e.g. TRIM then camelCase">${fnOpts}</select>`;
+    const row = (p) => `<tr data-t="${p.t}" data-fns="${esc(JSON.stringify(p.t === "col" ? p.fns || [] : []))}">` +
+      `<td class="pqgrip" title="Drag to move" aria-hidden="true">⠿</td><td>${p.t === "col"
+      ? `<select class="form-select form-select-sm pqcol" aria-label="A column, or text of your own">${colOpts(p.v)}</select>`
+      : `<input class="form-control form-control-sm pqtext" value="${esc(pqEsc(p.v))}" spellcheck="false" placeholder="text (\\n: a new line)" aria-label="Text" title="Text of your own; \\n is a new line, \\t a tab">`}</td>` +
+      `<td class="pqfns">${p.t === "col" ? fnCell(p.fns || []) : ""}</td>` +
+      `<td><input class="form-control form-control-sm pqsep" value="${p.sep !== null && p.sep !== undefined ? esc(pqEsc(p.sep)) : ""}" spellcheck="false" placeholder="default" aria-label="The separator in front of it" title="The separator in front of this part; empty is the default one below (\\n a new line, \\t a tab)"></td>` +
       `<td><button type="button" class="btn btn-sm btn-link" data-a="up" title="Move up" aria-label="Move up">↑</button></td>` +
       `<td><button type="button" class="btn btn-sm btn-link" data-a="down" title="Move down" aria-label="Move down">↓</button></td>` +
       `<td><button type="button" class="btn btn-sm btn-link" data-a="rm" title="Remove" aria-label="Remove">×</button></td></tr>`;
-    const read = () => [...body.rows].map((r) => r.dataset.t === "col" ? { t: "col", v: r.querySelector("select").value } : { t: "text", v: pqUnesc(r.querySelector("input").value) }).filter((p) => p.t === "text" ? p.v !== "" : p.v);
-    const show = () => { const ps = read(); $("pqConcatSql").textContent = ps.length ? pqConcatSql(ps, pqUnesc($("pqConcatSep").value)) : "—"; };
-    const parts = init.parts && init.parts.length ? init.parts : allCols.slice(0, 2).map((v) => ({ t: "col", v }));
+    const fnsOf = (r) => { try { return JSON.parse(r.dataset.fns || "[]"); } catch (e) { return []; } };
+    const read = () => [...body.rows].map((r) => {
+      const sv = r.querySelector(".pqsep").value, sep = sv === "" ? null : pqUnesc(sv);
+      return r.dataset.t === "col" ? { t: "col", v: r.querySelector(".pqcol").value, fns: fnsOf(r), sep } : { t: "text", v: pqUnesc(r.querySelector(".pqtext").value), sep };
+    }).filter((p) => p.t === "text" ? p.v !== "" : p.v && p.v !== PQ_JOIN_TEXT);
+    const show = () => {
+      const ps = read();
+      $("pqConcatSql").textContent = ps.length ? pqConcatSql(ps, pqUnesc($("pqConcatSep").value)) : "—";
+      [...body.rows].forEach((r, i) => { const x = r.querySelector(".pqsep"); x.disabled = i === 0; x.placeholder = i === 0 ? "—" : "default"; });
+    };
+    const parts = init.parts && init.parts.length ? init.parts : [{ t: "col", v: "" }, { t: "col", v: "" }];
     body.innerHTML = parts.map(row).join("");
     $("pqConcatName").value = init.name || "";
     $("pqConcatSep").value = pqEsc(init.sep !== undefined ? init.sep : (init.parts ? "" : " "));
     $("pqConcatSpecial").value = "";
     $("pqConcatErr").hidden = true;
     show();
-    const addCol = () => { body.insertAdjacentHTML("beforeend", row({ t: "col", v: allCols[0] || "" })); show(); };
-    const addText = () => { body.insertAdjacentHTML("beforeend", row({ t: "text", v: "" })); body.rows[body.rows.length - 1].querySelector("input").focus(); show(); };
-    const act = (ev) => {
+    const ac = new AbortController(), on = (el, ev, f) => el.addEventListener(ev, f, { signal: ac.signal });
+    // A new part starts empty: the column (or text of your own) is chosen from the list.
+    on($("pqConcatAddCol"), "click", () => { body.insertAdjacentHTML("beforeend", row({ t: "col", v: "" })); body.rows[body.rows.length - 1].querySelector(".pqcol").focus(); show(); });
+    on($("pqConcatAddText"), "click", () => { body.insertAdjacentHTML("beforeend", row({ t: "text", v: "" })); body.rows[body.rows.length - 1].querySelector(".pqtext").focus(); show(); });
+    on(body, "click", (ev) => {
       const b = ev.target.closest("[data-a]"), tr = b && b.closest("tr");
       if (!tr) return;
       if (b.dataset.a === "rm") tr.remove();
       else if (b.dataset.a === "up" && tr.previousElementSibling) tr.parentNode.insertBefore(tr, tr.previousElementSibling);
       else if (b.dataset.a === "down" && tr.nextElementSibling) tr.parentNode.insertBefore(tr.nextElementSibling, tr);
+      else if (b.dataset.a === "nofn") { const f = fnsOf(tr); f.pop(); tr.dataset.fns = JSON.stringify(f); tr.querySelector(".pqfns").innerHTML = fnCell(f); }
       show();
-    };
-    const done = (v) => {
-      d.close();
-      $("pqConcatForm").removeEventListener("submit", ok); $("pqConcatCancel").removeEventListener("click", no); d.removeEventListener("cancel", no);
-      $("pqConcatAddCol").removeEventListener("click", addCol); $("pqConcatAddText").removeEventListener("click", addText);
-      body.removeEventListener("click", act); d.removeEventListener("input", show); d.removeEventListener("change", show);
-      resolve(v);
-    };
-    const ok = (ev) => {
+    });
+    on(body, "change", (ev) => {
+      const tr = ev.target.closest("tr");
+      if (ev.target.classList.contains("pqfn") && ev.target.value) {
+        const f = [...fnsOf(tr), ev.target.value];
+        tr.dataset.fns = JSON.stringify(f); tr.querySelector(".pqfns").innerHTML = fnCell(f);
+      } else if (ev.target.classList.contains("pqcol") && ev.target.value === PQ_JOIN_TEXT) {
+        const sv = tr.querySelector(".pqsep").value;
+        tr.outerHTML = row({ t: "text", v: "", sep: sv === "" ? null : pqUnesc(sv) });
+        const n = [...body.rows].find((r) => r.dataset.t === "text" && !r.querySelector(".pqtext").value);
+        if (n) n.querySelector(".pqtext").focus();
+      }
+      show();
+    });
+    // Drag a row by its ⠿ to another place.
+    let drag = null;
+    on(body, "mousedown", (ev) => { const g = ev.target.closest(".pqgrip"); if (g) g.closest("tr").draggable = true; });
+    on(body, "mouseup", () => { if (!drag) [...body.rows].forEach((r) => { r.draggable = false; }); });
+    on(body, "dragstart", (ev) => { drag = ev.target.closest("tr"); if (!drag) return; ev.dataTransfer.effectAllowed = "move"; ev.dataTransfer.setData("text/plain", ""); drag.classList.add("dragging"); });
+    on(body, "dragover", (ev) => {
+      const tr = ev.target.closest("tr");
+      if (!drag || !tr || tr.parentNode !== body) return;
+      ev.preventDefault();
+      if (tr === drag) return;
+      const r = tr.getBoundingClientRect();
+      body.insertBefore(drag, ev.clientY < r.top + r.height / 2 ? tr : tr.nextSibling);
+    });
+    on(body, "drop", (ev) => { if (drag) ev.preventDefault(); });
+    on(body, "dragend", () => { if (drag) { drag.draggable = false; drag.classList.remove("dragging"); drag = null; show(); } });
+    on(d, "input", show);
+    const done = (v) => { d.close(); ac.abort(); resolve(v); };
+    on($("pqConcatForm"), "submit", (ev) => {
       ev.preventDefault();
       const ps = read();
       if (ps.filter((p) => p.t === "col").length < 1 || ps.length < 2) { $("pqConcatErr").textContent = "Join at least two parts, one of them a column"; $("pqConcatErr").hidden = false; return; }
       done({ expr: pqConcatSql(ps, pqUnesc($("pqConcatSep").value)), name: $("pqConcatName").value.trim() });
-    };
+    });
     const no = (ev) => { if (ev) ev.preventDefault(); done(null); };
-    $("pqConcatForm").addEventListener("submit", ok); $("pqConcatCancel").addEventListener("click", no); d.addEventListener("cancel", no);
-    $("pqConcatAddCol").addEventListener("click", addCol); $("pqConcatAddText").addEventListener("click", addText);
-    body.addEventListener("click", act); d.addEventListener("input", show); d.addEventListener("change", show);
+    on($("pqConcatCancel"), "click", no); on(d, "cancel", no);
     d.showModal(); $("pqConcatName").focus();
   });
 }

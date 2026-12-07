@@ -1214,20 +1214,23 @@ per line). Each is as tall as you drag its bottom-right corner.
   a CASE on the wrong column. The **CASE** column's form can also move the CASE to another
   column (*Column it works on*).
 - **Concatenate** (*Add column… → ＋ Concatenated column*, or **CONCAT** in the *Calculated
-  column* form) joins columns and text of your own into one column: a form lists the parts
-  in order (**＋ Column**, **＋ Text**, ↑ ↓ to move, × to remove), what goes *between the
-  parts* (a space, `, `, ` - `…, or a special character from the *Special…* list: a new
-  line, an empty line, a tab) and the name in the output, and shows the SQL:
-  `substr(IFNULL(' - ' || NULLIF(o.tag, ''), '') || IFNULL(' - ' || NULLIF(o.name, ''), ''), 4)
-  AS "Tag and name"`. A column without a value (NULL or empty) is left out together with its
-  separator, so the result reads `a, b`, never `a, , , b`, and is empty text (`''`) when
-  none has a value. (A concatenation saved before 1.62.52 still adds the separator for an
-  empty column: click its *CONCAT (n)* and OK to write it the new way.) The column shows as
-  *CONCAT (3)* in the grid: click it to change the parts; one written in the SQL box in that
-  shape (`a || ', ' || b`) can be changed the same way.
-  In the form's text, `\n` is a new line, `\t` a tab (`\\` a backslash); in the SQL
-  they are `char(10)` and `char(9)` (`IFNULL(char(10) || NULLIF(o.name, ''), '')`),
-  and the grid shows a value's new lines as lines.
+  column* form) joins columns and text of your own into one column. A form lists the parts
+  in order; drag a part by its ⠿ (or use ↑ ↓) to move it, × removes it. **＋ Column** adds
+  an empty part: choose its column from the list, or *✎ text of your own…* to type text
+  instead (**＋ Text** does that directly). Each column can have **functions, in order**
+  (*+ function…*: TRIM, then camelCase gives `cdb_camel(TRIM(o.name))`; ⌫ takes the last
+  one off), and each part a **separator in front** of it of its own; a part without one
+  gets the **default separator** (a space, `, `, ` - `…, or a special character from the
+  *Special…* list: a new line, an empty line, a tab). The form shows the SQL:
+  `cdb_join(o.tag, ' - ', cdb_camel(TRIM(o.name)), char(10), 'end') AS "Tag and name"`.
+  A column without a value (NULL or empty) is left out together with the separator in
+  front of it, so the result reads `a, b`, never `a, , , b`, and is empty text (`''`) when
+  none has a value. The column shows as *CONCAT (3)* in the grid: click it to change the
+  parts. A concatenation written by an earlier version (`IFNULL(a, '') || ', ' || …` or
+  `substr(…)`) opens in the form too; OK writes it the new way.
+  In the form's text and separators, `\n` is a new line, `\t` a tab (`\\` a backslash);
+  in the SQL they are `char(10)` and `char(9)`, and the grid shows a value's new lines as
+  lines.
   Type values plainly (`Ann`, `%ES`, `2026-01-01`): text is quoted for you; numbers,
   `NULL`, a column (`c.id`) and a function call (`lower(trim('aaa   '))`) stay as they are.
   A value typed without an operator gets one: `LIKE` when it holds `%`, `=` otherwise. An

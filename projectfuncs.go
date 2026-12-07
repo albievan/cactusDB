@@ -28,6 +28,12 @@ func init() {
 		}
 		return a[0], nil
 	})
+	// cdb_join(value, sep, value, sep, value…) joins the values; a NULL or empty
+	// one is left out with the separator in front of it, and the first value
+	// shown has none: cdb_join('a', ', ', NULL, ' - ', 'c') is "a - c".
+	sqlite.MustRegisterDeterministicScalarFunction("cdb_join", -1, func(_ *sqlite.FunctionContext, a []driver.Value) (driver.Value, error) {
+		return joinParts(a), nil
+	})
 	sqlite.MustRegisterDeterministicScalarFunction("cdb_date", 2, func(_ *sqlite.FunctionContext, a []driver.Value) (driver.Value, error) {
 		s, ok := sqlText(a[0])
 		p, pok := sqlText(a[1])
@@ -240,4 +246,24 @@ func formatNumber(f float64, p string) string {
 		return "-" + prefix + out + suffix
 	}
 	return prefix + out + suffix
+}
+
+// joinParts is cdb_join: the values at even positions, each after the
+// separator just before it, skipping NULL and empty values with theirs.
+func joinParts(a []driver.Value) string {
+	var b strings.Builder
+	first := true
+	for i := 0; i < len(a); i += 2 {
+		v, ok := sqlText(a[i])
+		if !ok || v == "" {
+			continue
+		}
+		if !first && i > 0 {
+			sep, _ := sqlText(a[i-1])
+			b.WriteString(sep)
+		}
+		b.WriteString(v)
+		first = false
+	}
+	return b.String()
 }

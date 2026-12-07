@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.62.53 — 2026-12-07
+
+- Advanced query builder, Concatenate: each column part can have functions applied in
+  order before it is joined (TRIM, then camelCase: `cdb_camel(TRIM(o.name))`); each part
+  can have a separator of its own in front of it, and a part without one gets the default
+  separator; a new part starts empty, so its column (or *text of your own*) is chosen from
+  the list; parts can be dragged into place by their ⠿. The SQL is
+  `cdb_join(part, separator, part, …)`, a new function that leaves a NULL or empty value
+  out with the separator in front of it. Concatenations written by earlier versions still
+  open in the form.
+
 ## 1.62.52 — 2026-12-07
 
 - Advanced query builder, Concatenate: the separator goes only between columns that have a
