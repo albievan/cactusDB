@@ -1213,11 +1213,15 @@ per line). Each is as tall as you drag its bottom-right corner.
 - **Concatenate** (*Add column… → ＋ Concatenated column*, or **CONCAT** in the *Calculated
   column* form) joins columns and text of your own into one column: a form lists the parts
   in order (**＋ Column**, **＋ Text**, ↑ ↓ to move, × to remove), what goes *between the
-  parts* (a space, `, `, ` - `…) and the name in the output, and shows the SQL:
+  parts* (a space, `, `, ` - `…, or a special character from the *Special…* list: a new
+  line, an empty line, a tab) and the name in the output, and shows the SQL:
   `IFNULL(o.tag, '') || ' - ' || IFNULL(o.name, '') AS "Tag and name"`. A column without a
   value (NULL) counts as empty text (`''`), so the others still show. The column shows as
   *CONCAT (3)* in the grid: click it to change the parts; one written in the SQL box in that
   shape (`a || ', ' || b`) can be changed the same way.
+  In the form's text, `\n` is a new line, `\t` a tab (`\\` a backslash); in the SQL
+  they are `char(10)` and `char(9)` (`IFNULL(o.tag, '') || char(10) || IFNULL(o.name, '')`),
+  and the grid shows a value's new lines as lines.
   Type values plainly (`Ann`, `%ES`, `2026-01-01`): text is quoted for you; numbers,
   `NULL`, a column (`c.id`) and a function call (`lower(trim('aaa   '))`) stay as they are.
   A value typed without an operator gets one: `LIKE` when it holds `%`, `=` otherwise. An

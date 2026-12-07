@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.62.50 — 2026-12-07
+
+- Advanced query builder, Concatenate: special characters between the parts or in a text
+  part: a new line (`\n`), a tab (`\t`), picked in a *Special…* list (new line, comma and
+  new line, empty line, tab, space, comma, dash, bar, semicolon) or typed; written as
+  `char(10)`, `char(9)` in the SQL and read back when the column is changed. The result grid
+  shows a value's new lines as lines.
+
 ## 1.62.49 — 2026-12-07
 
 - Advanced query builder: **Concatenate** as a calculated column (*Add column… → ＋

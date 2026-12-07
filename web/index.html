@@ -580,6 +580,8 @@
   .pqconcat .pqconcatopts { margin-top: 10px; display: grid; gap: 4px; }
   .pqconcat .pqconcatopts .form-check { display: flex; align-items: center; gap: 6px; padding: 0; margin: 4px 0 0; }
   .pqconcat .pqconcatopts .form-check-input { float: none; margin: 0; }
+  .pqconcat .pqconcatsep { display: flex; gap: 6px; }
+  .pqconcat .pqconcatsep select { width: auto; flex: 0 0 auto; }
   .pqconcat .pqconcatsql { margin-top: 10px; font-size: 12px; overflow-wrap: anywhere; }
   .prjdesign .pqconcatbtn { font-size: 12px; color: var(--accent); --bs-btn-padding-x: 4px; --bs-btn-padding-y: 0; }
   dialog.pqcase #pqCalcTop .form-label, dialog.pqcase #pqCaseColRow .form-label { margin: 6px 0 2px; font-size: 13px; }
@@ -710,6 +712,7 @@
   .dlbtn { font-size: 12px; padding: 0 6px; line-height: 1.6; margin-left: 6px; vertical-align: baseline; white-space: nowrap; }
   .prjexpnote .dlbtn { margin: 0 6px 0 0; }
   .prjgrid { flex: 1; overflow: auto; min-height: 160px; border: 1px solid var(--border); border-radius: 6px; }
+  .prjgrid tbody td { white-space: pre; } /* a value's new lines (a concatenation's \n) show as lines */
   @media (max-width: 900px) { .prjbody { grid-template-columns: minmax(0, 1fr); } .prjsec + .prjsec { border-left: 0; border-top: 1px solid var(--border); } }
   #comparePane { display: grid; grid-template-rows: auto auto 1fr; background: var(--panel); min-height: 0; }
   #comparePane[hidden] { display: none; }
@@ -2756,8 +2759,9 @@
     <button class="btn btn-sm btn-outline-secondary" type="button" id="pqConcatAddCol"><i class="bi bi-plus" aria-hidden="true"></i> Column</button>
     <button class="btn btn-sm btn-outline-secondary" type="button" id="pqConcatAddText"><i class="bi bi-plus" aria-hidden="true"></i> Text</button>
     <div class="pqconcatopts">
-      <label class="form-label" for="pqConcatSep">Between the parts <span class="hint">(optional: a space, “, ”, “ - ”…)</span></label>
-      <input class="form-control form-control-sm" id="pqConcatSep" spellcheck="false" placeholder="nothing">
+      <label class="form-label" for="pqConcatSep">Between the parts <span class="hint">(optional: a space, “, ”, “ - ”…; <code>\n</code> a new line, <code>\t</code> a tab)</span></label>
+      <span class="pqconcatsep"><input class="form-control form-control-sm" id="pqConcatSep" spellcheck="false" placeholder="nothing">
+      <select class="form-select form-select-sm" id="pqConcatSpecial" title="Put a special character between the parts" aria-label="A special character between the parts"><option value="">Special…</option><option value="\n">New line</option><option value=", \n">Comma, new line</option><option value="\n\n">Empty line</option><option value="\t">Tab</option><option value=" ">Space</option><option value=", ">Comma</option><option value=" - ">Dash</option><option value=" | ">Bar</option><option value="; ">Semicolon</option></select></span>
       <p class="hint">A column without a value (NULL) counts as empty text (''), so the others still show.</p>
     </div>
     <div class="pqconcatsql"><span class="hint">SQL</span> <code id="pqConcatSql"></code></div>
@@ -5535,10 +5539,35 @@ function pqSampleValues(f) {
 // NULL one is empty text (otherwise the whole value would be NULL); the
 // separator goes between the parts.
 const pqSqlText = (v) => "'" + String(v).replace(/'/g, "''") + "'";
+// Special characters in the form's text: \n a new line, \t a tab, \r a carriage
+// return, \\ a backslash. In the SQL they are char(10), char(9), char(13).
+const PQ_ESC = { n: "\n", t: "\t", r: "\r", "\\": "\\" };
+const pqUnesc = (v) => String(v).replace(/\\([ntr\\])/g, (_, c) => PQ_ESC[c]);
+const pqEsc = (v) => String(v).replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/\t/g, "\\t").replace(/\r/g, "\\r");
+// pqConcatText is a piece of text as SQL: 'x', char(10), or ('x' || char(10)).
+function pqConcatText(v) {
+  const segs = [];
+  for (const m of String(v).matchAll(/[\n\t\r]|[^\n\t\r]+/g)) segs.push(/^[\n\t\r]$/.test(m[0]) ? `char(${m[0].charCodeAt(0)})` : pqSqlText(m[0]));
+  return segs.length === 1 ? segs[0] : "(" + segs.join(" || ") + ")";
+}
+// pqConcatTextOf reads a piece written by pqConcatText: the text, or null.
+function pqConcatTextOf(x) {
+  let m;
+  if ((m = /^'((?:[^']|'')*)'$/.exec(x))) return m[1].replace(/''/g, "'");
+  if ((m = /^char\s*\(\s*(9|10|13)\s*\)$/i.exec(x))) return String.fromCharCode(+m[1]);
+  if ((m = /^\((.*)\)$/s.exec(x))) {
+    const xs = pqSplitTop(m[1], "||");
+    if (xs.length < 2) return null;
+    let out = "";
+    for (const y of xs) { const t = pqConcatTextOf(y); if (t === null || /^\(/.test(y)) return null; out += t; }
+    return out;
+  }
+  return null;
+}
 function pqConcatSql(parts, sep) {
   const seq = [];
   parts.forEach((p, i) => { if (i && sep !== "") seq.push({ t: "text", v: sep }); seq.push(p); });
-  return seq.map((p) => p.t === "col" ? `IFNULL(${p.v}, '')` : pqSqlText(p.v)).join(" || ");
+  return seq.map((p) => p.t === "col" ? `IFNULL(${p.v}, '')` : pqConcatText(p.v)).join(" || ");
 }
 // pqSplitTop splits SQL at a top-level operator (outside quotes and parentheses).
 function pqSplitTop(e, op) {
@@ -5564,7 +5593,8 @@ function pqConcatParse(e) {
   let cols = 0;
   for (const x of xs) {
     let m;
-    if ((m = /^'((?:[^']|'')*)'$/.exec(x))) parts.push({ t: "text", v: m[1].replace(/''/g, "'") });
+    const tx = pqConcatTextOf(x);
+    if (tx !== null) parts.push({ t: "text", v: tx });
     else if ((m = /^(?:IFNULL|COALESCE)\s*\(\s*(.+?)\s*,\s*''\s*\)$/i.exec(x)) && ident.test(m[1])) { parts.push({ t: "col", v: m[1] }); cols++; }
     else if (ident.test(x)) { parts.push({ t: "col", v: x }); cols++; }
     else return null;
@@ -5587,16 +5617,17 @@ function pqConcatDialog(init = {}) {
       (v && !allCols.some((c) => norm(c) === norm(v)) ? `<option selected>${esc(v)}</option>` : "");
     const row = (p) => `<tr data-t="${p.t}"><td>${p.t === "col"
       ? `<select class="form-select form-select-sm" aria-label="A column">${colOpts(p.v)}</select>`
-      : `<input class="form-control form-control-sm" value="${esc(p.v)}" spellcheck="false" placeholder="text" aria-label="Text">`}</td>` +
+      : `<input class="form-control form-control-sm" value="${esc(pqEsc(p.v))}" spellcheck="false" placeholder="text (\\n: a new line)" aria-label="Text" title="Text of your own; \\n is a new line, \\t a tab">`}</td>` +
       `<td><button type="button" class="btn btn-sm btn-link" data-a="up" title="Move up" aria-label="Move up">↑</button></td>` +
       `<td><button type="button" class="btn btn-sm btn-link" data-a="down" title="Move down" aria-label="Move down">↓</button></td>` +
       `<td><button type="button" class="btn btn-sm btn-link" data-a="rm" title="Remove" aria-label="Remove">×</button></td></tr>`;
-    const read = () => [...body.rows].map((r) => r.dataset.t === "col" ? { t: "col", v: r.querySelector("select").value } : { t: "text", v: r.querySelector("input").value }).filter((p) => p.t === "text" ? p.v !== "" : p.v);
-    const show = () => { const ps = read(); $("pqConcatSql").textContent = ps.length ? pqConcatSql(ps, $("pqConcatSep").value) : "—"; };
+    const read = () => [...body.rows].map((r) => r.dataset.t === "col" ? { t: "col", v: r.querySelector("select").value } : { t: "text", v: pqUnesc(r.querySelector("input").value) }).filter((p) => p.t === "text" ? p.v !== "" : p.v);
+    const show = () => { const ps = read(); $("pqConcatSql").textContent = ps.length ? pqConcatSql(ps, pqUnesc($("pqConcatSep").value)) : "—"; };
     const parts = init.parts && init.parts.length ? init.parts : allCols.slice(0, 2).map((v) => ({ t: "col", v }));
     body.innerHTML = parts.map(row).join("");
     $("pqConcatName").value = init.name || "";
-    $("pqConcatSep").value = init.sep !== undefined ? init.sep : (init.parts ? "" : " ");
+    $("pqConcatSep").value = pqEsc(init.sep !== undefined ? init.sep : (init.parts ? "" : " "));
+    $("pqConcatSpecial").value = "";
     $("pqConcatErr").hidden = true;
     show();
     const addCol = () => { body.insertAdjacentHTML("beforeend", row({ t: "col", v: allCols[0] || "" })); show(); };
@@ -5620,7 +5651,7 @@ function pqConcatDialog(init = {}) {
       ev.preventDefault();
       const ps = read();
       if (ps.filter((p) => p.t === "col").length < 1 || ps.length < 2) { $("pqConcatErr").textContent = "Join at least two parts, one of them a column"; $("pqConcatErr").hidden = false; return; }
-      done({ expr: pqConcatSql(ps, $("pqConcatSep").value), name: $("pqConcatName").value.trim() });
+      done({ expr: pqConcatSql(ps, pqUnesc($("pqConcatSep").value)), name: $("pqConcatName").value.trim() });
     };
     const no = (ev) => { if (ev) ev.preventDefault(); done(null); };
     $("pqConcatForm").addEventListener("submit", ok); $("pqConcatCancel").addEventListener("click", no); d.addEventListener("cancel", no);
@@ -5629,6 +5660,11 @@ function pqConcatDialog(init = {}) {
     d.showModal(); $("pqConcatName").focus();
   });
 }
+$("pqConcatSpecial").addEventListener("change", (ev) => {
+  if (!ev.target.value) return;
+  $("pqConcatSep").value = ev.target.value; ev.target.value = "";
+  $("pqConcatSep").dispatchEvent(new Event("input", { bubbles: true }));
+});
 // pqConcatAdd adds a concatenated column to the query.
 async function pqConcatAdd(init) {
   const r = await pqConcatDialog(init);
