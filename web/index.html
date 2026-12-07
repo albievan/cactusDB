@@ -574,6 +574,14 @@
   .prjdesign .ro { color: var(--muted); padding: 6px; }
   .prjdesign .coltype { color: var(--muted); font-size: 11px; }
   dialog.dlg.pqcase { width: min(660px, calc(100vw - 32px)); }
+  dialog.dlg.pqconcat { width: min(620px, calc(100vw - 32px)); }
+  .pqconcat #pqConcatRows td:first-child { width: 100%; }
+  .pqconcat #pqConcatRows .btn-link { padding: 0 5px; }
+  .pqconcat .pqconcatopts { margin-top: 10px; display: grid; gap: 4px; }
+  .pqconcat .pqconcatopts .form-check { display: flex; align-items: center; gap: 6px; padding: 0; margin: 4px 0 0; }
+  .pqconcat .pqconcatopts .form-check-input { float: none; margin: 0; }
+  .pqconcat .pqconcatsql { margin-top: 10px; font-size: 12px; overflow-wrap: anywhere; }
+  .prjdesign .pqconcatbtn { font-size: 12px; color: var(--accent); --bs-btn-padding-x: 4px; --bs-btn-padding-y: 0; }
   dialog.pqcase #pqCalcTop .form-label, dialog.pqcase #pqCaseColRow .form-label { margin: 6px 0 2px; font-size: 13px; }
   dialog.pqcase #pqCaseColRow { margin-bottom: 8px; }
   dialog.pqcase .pqcalcpre { display: flex; align-items: center; gap: 6px; }
@@ -621,6 +629,10 @@
      tables list takes the rest, each scrolling on its own. */
   #prjSide:not([hidden]) { flex: 1; display: flex; flex-direction: column; min-height: 0; }
   #prjSide > * { flex: 0 0 auto; }
+  #prjSide .prjsidesearch { position: relative; margin: 0 0 4px; }
+  #prjSide .prjsidesearch .bi { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: 12px; color: var(--muted); pointer-events: none; }
+  #prjSide .prjsidesearch input { padding-left: 26px; font-size: 13px; }
+  #prjSideQueries .q[hidden] { display: none; }
   #prjSideQueries { max-height: 35vh; overflow: auto; flex: 0 0 auto !important; }
   #prjSideList { flex: 1 1 0 !important; min-height: 60px; overflow-y: auto; }
   #prjSideQueries.sized { max-height: none; }
@@ -1510,6 +1522,7 @@
     <section class="box" id="prjSide" hidden aria-label="Queries and tables of the project">
       <h2><button type="button" class="prjfold prjsidefold" data-sfold="q" aria-expanded="true" aria-controls="prjSideQHint prjSideQueries" title="Show or hide the project's queries"><i class="bi bi-caret-down-fill" aria-hidden="true"></i> <span class="prjsidetitle">Project queries</span></button><span class="prjsideqr"><button type="button" class="btn btn-sm btn-outline-secondary prjsidenew" id="prjSideNew" title="New query: give it a name, then write it" aria-label="New query"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i></button><span id="prjSideQCount"></span></span></h2>
       <p class="hint sfold-q" id="prjSideQHint">Click a query to open it in the editor.</p>
+      <div class="prjsidesearch sfold-q"><i class="bi bi-search" aria-hidden="true"></i><input type="search" class="form-control form-control-sm" id="prjSideQSearch" placeholder="Search the queries" spellcheck="false" autocomplete="off" aria-label="Search the project's queries" title="Type part of a query's name or description (several words: all of them); Enter opens the first one, Esc clears"></div>
       <div id="prjSideQueries" class="sfold-q" role="list" aria-label="The project's saved queries"></div>
       <div class="prjsidesplit sfold-q" id="prjSideSplit" role="separator" aria-orientation="horizontal" aria-label="Resize the list of queries" title="Drag to make the list of queries taller or shorter; double-click: its default height"></div>
       <h2 class="prjsidetables"><button type="button" class="prjfold prjsidefold" data-sfold="t" aria-expanded="true" aria-controls="prjSideTHint prjSideList" title="Show or hide the project's tables"><i class="bi bi-caret-down-fill" aria-hidden="true"></i> <span class="prjsidetitle">Project tables</span></button><span id="prjSideCount"></span></h2>
@@ -2727,6 +2740,30 @@
     <div class="err" id="pqCaseErr" role="alert" hidden></div>
     <div class="dactions">
       <button class="btn btn-outline-secondary" type="button" id="pqCaseCancel">Cancel</button>
+      <span class="spacer"></span>
+      <button class="btn btn-primary" type="submit">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="pqConcatDialog" class="dlg pqconcat" aria-labelledby="pqConcatTitle">
+  <form method="dialog" id="pqConcatForm">
+    <h3 id="pqConcatTitle">Concatenate: join columns and text</h3>
+    <label class="form-label" for="pqConcatName">Name in the output</label>
+    <input class="form-control form-control-sm" id="pqConcatName" maxlength="100" spellcheck="false" placeholder="e.g. Full name">
+    <p class="sdtext">The parts, in order: a column's value or text of your own; ↑ ↓ change the order.</p>
+    <table class="pqcaserows"><tbody id="pqConcatRows"></tbody></table>
+    <button class="btn btn-sm btn-outline-secondary" type="button" id="pqConcatAddCol"><i class="bi bi-plus" aria-hidden="true"></i> Column</button>
+    <button class="btn btn-sm btn-outline-secondary" type="button" id="pqConcatAddText"><i class="bi bi-plus" aria-hidden="true"></i> Text</button>
+    <div class="pqconcatopts">
+      <label class="form-label" for="pqConcatSep">Between the parts <span class="hint">(optional: a space, “, ”, “ - ”…)</span></label>
+      <input class="form-control form-control-sm" id="pqConcatSep" spellcheck="false" placeholder="nothing">
+      <p class="hint">A column without a value (NULL) counts as empty text (''), so the others still show.</p>
+    </div>
+    <div class="pqconcatsql"><span class="hint">SQL</span> <code id="pqConcatSql"></code></div>
+    <div class="err" id="pqConcatErr" role="alert" hidden></div>
+    <div class="dactions">
+      <button class="btn btn-outline-secondary" type="button" id="pqConcatCancel">Cancel</button>
       <span class="spacer"></span>
       <button class="btn btn-primary" type="submit">OK</button>
     </div>
@@ -5302,7 +5339,7 @@ async function prjOpen(id) {
   } else res = await openWith("");
   if (!res || res.projectLocked) return;
   prjSet(res);
-  pq.cols = {}; pq.fks = {}; prj.qid = 0; prj.queries = []; prjQMeta("", ""); pqReset("", null); prj.qOrig = prjQState();
+  pq.cols = {}; pq.fks = {}; prj.qid = 0; prj.queries = []; $("prjSideQSearch").value = ""; prjQMeta("", ""); pqReset("", null); prj.qOrig = prjQState();
   if (state.tab !== "projects") showTab("projects"); else prjShow();
   prjQLoadList(0); pqLoadCols();
   const down = res.links.filter((l) => l.state !== "connected");
@@ -5493,6 +5530,112 @@ function pqSampleValues(f) {
 }
 // opts.pick: the column can be chosen (cur: {table, col}); opts.calc: a calculated column
 // (a name, and CASE or another function). It resolves {c: {w, e} for a CASE, table, col, fn, name}.
+// ---- Concatenate: a calculated column joining columns and text ----
+// It is an expression of the SELECT, a || b || c, each column as IFNULL(x, ''): a
+// NULL one is empty text (otherwise the whole value would be NULL); the
+// separator goes between the parts.
+const pqSqlText = (v) => "'" + String(v).replace(/'/g, "''") + "'";
+function pqConcatSql(parts, sep) {
+  const seq = [];
+  parts.forEach((p, i) => { if (i && sep !== "") seq.push({ t: "text", v: sep }); seq.push(p); });
+  return seq.map((p) => p.t === "col" ? `IFNULL(${p.v}, '')` : pqSqlText(p.v)).join(" || ");
+}
+// pqSplitTop splits SQL at a top-level operator (outside quotes and parentheses).
+function pqSplitTop(e, op) {
+  const out = []; let depth = 0, q = "", last = 0;
+  for (let i = 0; i < e.length; i++) {
+    const ch = e[i];
+    if (q) { if (ch === q) { if (e[i + 1] === q) i++; else q = ""; } continue; }
+    if (ch === "'" || ch === '"' || ch === "`") q = ch;
+    else if (ch === "(") depth++;
+    else if (ch === ")") depth--;
+    else if (!depth && e.startsWith(op, i)) { out.push(e.slice(last, i)); last = i + op.length; i += op.length - 1; }
+  }
+  out.push(e.slice(last));
+  return out.map((x) => x.trim());
+}
+// pqConcatParse reads an expression written by pqConcatSql (or by hand in its
+// shape, with or without IFNULL): {parts, sep}, or null.
+function pqConcatParse(e) {
+  const xs = pqSplitTop(String(e || ""), "||");
+  if (xs.length < 2) return null;
+  const ident = /^(?:[A-Za-z_][\w$]*|"(?:[^"]|"")+")\s*\.\s*(?:[A-Za-z_][\w$]*|"(?:[^"]|"")+")$/;
+  const parts = [];
+  let cols = 0;
+  for (const x of xs) {
+    let m;
+    if ((m = /^'((?:[^']|'')*)'$/.exec(x))) parts.push({ t: "text", v: m[1].replace(/''/g, "'") });
+    else if ((m = /^(?:IFNULL|COALESCE)\s*\(\s*(.+?)\s*,\s*''\s*\)$/i.exec(x)) && ident.test(m[1])) { parts.push({ t: "col", v: m[1] }); cols++; }
+    else if (ident.test(x)) { parts.push({ t: "col", v: x }); cols++; }
+    else return null;
+  }
+  if (!cols) return null;
+  // part, sep, part, sep, part (the same text between every two parts): the
+  // separator is taken out again.
+  const between = parts.filter((p, i) => i % 2 === 1);
+  if (parts.length >= 3 && parts.length % 2 === 1 && between.every((p) => p.t === "text" && p.v === between[0].v))
+    return { parts: parts.filter((p, i) => i % 2 === 0), sep: between[0].v };
+  return { parts, sep: "" };
+}
+// pqConcatDialog asks for the parts: resolves {expr, name}, or null on Cancel.
+function pqConcatDialog(init = {}) {
+  return new Promise((resolve) => {
+    const d = $("pqConcatDialog"), body = $("pqConcatRows");
+    const allCols = pq.model.tables.flatMap((t) => (pqColsOf(t) || []).map((x) => `${pqIdent(t.alias)}.${pqIdent(x.name)}`));
+    const norm = (v) => pqKey(String(v).replace(/\s+/g, ""));
+    const colOpts = (v) => allCols.map((c) => `<option${norm(c) === norm(v) ? " selected" : ""}>${esc(c)}</option>`).join("") +
+      (v && !allCols.some((c) => norm(c) === norm(v)) ? `<option selected>${esc(v)}</option>` : "");
+    const row = (p) => `<tr data-t="${p.t}"><td>${p.t === "col"
+      ? `<select class="form-select form-select-sm" aria-label="A column">${colOpts(p.v)}</select>`
+      : `<input class="form-control form-control-sm" value="${esc(p.v)}" spellcheck="false" placeholder="text" aria-label="Text">`}</td>` +
+      `<td><button type="button" class="btn btn-sm btn-link" data-a="up" title="Move up" aria-label="Move up">↑</button></td>` +
+      `<td><button type="button" class="btn btn-sm btn-link" data-a="down" title="Move down" aria-label="Move down">↓</button></td>` +
+      `<td><button type="button" class="btn btn-sm btn-link" data-a="rm" title="Remove" aria-label="Remove">×</button></td></tr>`;
+    const read = () => [...body.rows].map((r) => r.dataset.t === "col" ? { t: "col", v: r.querySelector("select").value } : { t: "text", v: r.querySelector("input").value }).filter((p) => p.t === "text" ? p.v !== "" : p.v);
+    const show = () => { const ps = read(); $("pqConcatSql").textContent = ps.length ? pqConcatSql(ps, $("pqConcatSep").value) : "—"; };
+    const parts = init.parts && init.parts.length ? init.parts : allCols.slice(0, 2).map((v) => ({ t: "col", v }));
+    body.innerHTML = parts.map(row).join("");
+    $("pqConcatName").value = init.name || "";
+    $("pqConcatSep").value = init.sep !== undefined ? init.sep : (init.parts ? "" : " ");
+    $("pqConcatErr").hidden = true;
+    show();
+    const addCol = () => { body.insertAdjacentHTML("beforeend", row({ t: "col", v: allCols[0] || "" })); show(); };
+    const addText = () => { body.insertAdjacentHTML("beforeend", row({ t: "text", v: "" })); body.rows[body.rows.length - 1].querySelector("input").focus(); show(); };
+    const act = (ev) => {
+      const b = ev.target.closest("[data-a]"), tr = b && b.closest("tr");
+      if (!tr) return;
+      if (b.dataset.a === "rm") tr.remove();
+      else if (b.dataset.a === "up" && tr.previousElementSibling) tr.parentNode.insertBefore(tr, tr.previousElementSibling);
+      else if (b.dataset.a === "down" && tr.nextElementSibling) tr.parentNode.insertBefore(tr.nextElementSibling, tr);
+      show();
+    };
+    const done = (v) => {
+      d.close();
+      $("pqConcatForm").removeEventListener("submit", ok); $("pqConcatCancel").removeEventListener("click", no); d.removeEventListener("cancel", no);
+      $("pqConcatAddCol").removeEventListener("click", addCol); $("pqConcatAddText").removeEventListener("click", addText);
+      body.removeEventListener("click", act); d.removeEventListener("input", show); d.removeEventListener("change", show);
+      resolve(v);
+    };
+    const ok = (ev) => {
+      ev.preventDefault();
+      const ps = read();
+      if (ps.filter((p) => p.t === "col").length < 1 || ps.length < 2) { $("pqConcatErr").textContent = "Join at least two parts, one of them a column"; $("pqConcatErr").hidden = false; return; }
+      done({ expr: pqConcatSql(ps, $("pqConcatSep").value), name: $("pqConcatName").value.trim() });
+    };
+    const no = (ev) => { if (ev) ev.preventDefault(); done(null); };
+    $("pqConcatForm").addEventListener("submit", ok); $("pqConcatCancel").addEventListener("click", no); d.addEventListener("cancel", no);
+    $("pqConcatAddCol").addEventListener("click", addCol); $("pqConcatAddText").addEventListener("click", addText);
+    body.addEventListener("click", act); d.addEventListener("input", show); d.addEventListener("change", show);
+    d.showModal(); $("pqConcatName").focus();
+  });
+}
+// pqConcatAdd adds a concatenated column to the query.
+async function pqConcatAdd(init) {
+  const r = await pqConcatDialog(init);
+  if (!r) return;
+  pq.model.fields.push({ expr: r.expr, table: "", col: "", show: true, alias: r.name || "Concatenated", agg: "", group: false, sort: "", sortPos: 0, crit: [] });
+  pqCommit();
+}
 function pqCaseDialog(c, f, opts = {}) {
   let cur = f && !f.expr ? { table: f.table, col: f.col } : null;
   // pre: functions applied to the column first (a calculated column): the CASE
@@ -5540,14 +5683,14 @@ function pqCaseDialog(c, f, opts = {}) {
     $("pqCalcPre").innerHTML = `<option value="">${"add a function…"}</option>` + PQ_FNS.filter((x) => x.p === undefined).map((x) => `<option value="${x.k}">${esc(x.label)}</option>`).join("");
     if (opts.calc) {
       $("pqCalcName").value = "";
-      $("pqCalcFn").innerHTML = `<option value="CASE">CASE: if the value is … then …</option><optgroup label="Functions">${PQ_FNS.filter((x) => x.p === undefined).map((x) => `<option value="${x.k}">${esc(x.label)}</option>`).join("")}</optgroup>` +
+      $("pqCalcFn").innerHTML = `<option value="CASE">CASE: if the value is … then …</option><option value="CONCAT">CONCAT: join columns and text…</option><optgroup label="Functions">${PQ_FNS.filter((x) => x.p === undefined).map((x) => `<option value="${x.k}">${esc(x.label)}</option>`).join("")}</optgroup>` +
         `<optgroup label="Formats">${PQ_FN_PRESETS.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("")}</optgroup>` +
         `<optgroup label="Totals: one row per group (the Group columns)"><option value="ROWS">Number of rows: COUNT(*)</option>` +
         `<option value="AGG|COUNT">COUNT: values of the column (not NULL)</option><option value="AGG|SUM">SUM of the column</option><option value="AGG|AVG">AVG: average of the column</option>` +
         `<option value="AGG|MIN">MIN of the column</option><option value="AGG|MAX">MAX of the column</option></optgroup>`;
     }
     const isCase = () => !opts.calc || $("pqCalcFn").value === "CASE";
-    const mode = () => { $("pqCaseBody").hidden = !isCase(); $("pqCaseColRow").hidden = !opts.pick || (opts.calc && $("pqCalcFn").value === "ROWS"); $("pqCaseTitle").textContent = opts.calc ? "Calculated column" : "CASE: if the value is … then …";
+    const mode = () => { $("pqCaseBody").hidden = !isCase(); $("pqCaseColRow").hidden = !opts.pick || (opts.calc && ($("pqCalcFn").value === "ROWS" || $("pqCalcFn").value === "CONCAT")); $("pqCaseTitle").textContent = opts.calc ? "Calculated column" : "CASE: if the value is … then …";
       $("pqCalcPreRow").hidden = !opts.calc || $("pqCalcFn").value.startsWith("AGG|"); };
     mode();
     for (const [w, t] of (c ? c.w : [["", ""]])) row(show(w, lit), show(t, lit2));
@@ -5591,6 +5734,7 @@ function pqCaseDialog(c, f, opts = {}) {
       if (opts.pick && !cur) { $("pqCaseErr").textContent = "Choose the column it works on"; $("pqCaseErr").hidden = false; return; }
       const name = opts.calc ? $("pqCalcName").value.trim() : "";
       const preOf = () => $("pqCalcPreRow").hidden ? [] : pre.slice();
+      if (opts.calc && $("pqCalcFn").value === "CONCAT") { done({ fn: "CONCAT", name }); return; }
       if (!isCase()) { done({ fn: $("pqCalcFn").value, table: cur.table, col: cur.col, name, pre: preOf() }); return; }
       const w = [...body.rows].map((r) => [r.querySelector("[data-c=w]").value.trim(), r.querySelector("[data-c=t]").value.trim()]).filter(([a, b]) => a || b);
       if (!w.length || w.some(([a, b]) => !a || !b)) { $("pqCaseErr").textContent = w.length ? "Each value needs what it becomes (NULL for nothing)" : "Add a value and what it becomes"; $("pqCaseErr").hidden = false; return; }
@@ -7041,7 +7185,7 @@ function pqDesign() {
     return `<tr data-f="${i}">${grip}${act}<td title="${esc(fname(f) + (pqColOf(f.table, f.col) ? " : " + pqColType(pqColOf(f.table, f.col)) : ""))}">${esc(fname(f).slice(0, 60))}${!f.expr && pqColOf(f.table, f.col) ? `<span class="coltype"> : ${esc(pqColType(pqColOf(f.table, f.col)))}</span>` : ""}</td>
       <td><input type="checkbox" data-k="show"${f.show ? " checked" : ""} aria-label="Show ${esc(fname(f))}"></td>
       <td><input type="text" class="form-control form-control-sm" data-k="alias" value="${esc(f.alias)}" size="10" aria-label="Name in the output"></td>
-      <td>${ex || f.agg ? "" : pqFnCell(f.fns, "fn")}</td>
+      <td>${ex ? (pqConcatParse(f.expr) ? `<button type="button" class="btn btn-sm btn-link pqconcatbtn" data-k="concat" title="${esc(f.expr)} — click to change it">CONCAT (${pqConcatParse(f.expr).parts.length})</button>` : "") : f.agg ? "" : pqFnCell(f.fns, "fn")}</td>
       <td>${ex || f.agg ? "" : pqCaseCell(f)}</td>
       <td>${ex || (f.fns && f.fns.length) ? "" : `<select class="form-select form-select-sm" data-k="agg" aria-label="Total"><option value=""></option>${PQ_AGGS.map((a) => `<option${a === f.agg ? " selected" : ""}>${a}</option>`).join("")}</select>`}</td>
       <td>${ex || f.agg ? "" : `<input type="checkbox" data-k="group"${f.group || pqGroupsRows(m, f) ? " checked" : ""} aria-label="Group by" title="${m.fields.some((x) => x.agg) ? "Group: one row per value, for the totals (GROUP BY)" : "Group: the rows in groups per value, to expand and collapse (choose a Total for one row per group instead)"}">`}</td>
@@ -7050,7 +7194,7 @@ function pqDesign() {
   }).join("");
   box.innerHTML = `<table>${cols}<thead>${head}</thead><tbody>${body}</tbody></table>
     <div class="dfoot">
-      <select class="form-select form-select-sm" id="pqAddField" aria-label="Add a column" style="width:auto"><option value="">Add column…</option><option value="calc">＋ Calculated column (CASE or a function)…</option><optgroup label="Columns">${allCols.map(([a, c]) => `<option value="${esc(JSON.stringify([a, c]))}">${esc(a)}.${esc(c)}</option>`).join("")}</optgroup></select>
+      <select class="form-select form-select-sm" id="pqAddField" aria-label="Add a column" style="width:auto"><option value="">Add column…</option><option value="calc">＋ Calculated column (CASE, CONCAT or a function)…</option><option value="concat">＋ Concatenated column (join columns and text)…</option><optgroup label="Columns">${allCols.map(([a, c]) => `<option value="${esc(JSON.stringify([a, c]))}">${esc(a)}.${esc(c)}</option>`).join("")}</optgroup></select>
       <label class="form-check"><input type="checkbox" class="form-check-input" id="pqStar"${m.star ? " checked" : ""}> All columns (*)</label>
       <label class="form-check"><input type="checkbox" class="form-check-input" id="pqDistinct"${m.distinct ? " checked" : ""}> Distinct rows</label>
       <label>Limit <input type="text" class="form-control form-control-sm d-inline-block" id="pqLimit" value="${esc(m.limit)}" size="6" aria-label="Limit"></label>
@@ -7112,10 +7256,12 @@ new ResizeObserver(() => {
 }).observe($("prjDesign"));
 $("prjDesign").addEventListener("change", (ev) => {
   const m = pq.model, t = ev.target;
+  if (t.id === "pqAddField" && t.value === "concat") { t.value = ""; pqConcatAdd(); return; }
   if (t.id === "pqAddField" && t.value === "calc") {
     t.value = "";
     pqCaseDialog(null, null, { pick: true, calc: true }).then((r) => {
       if (!r) return;
+      if (r.fn === "CONCAT") { pqConcatAdd({ name: r.name }); return; }
       // A total: COUNT(*) or COUNT/SUM/… of the column; the rows grouped by the Group
       // columns become one row per group (GROUP BY), as with the Total list.
       if (r.fn === "ROWS" || r.fn.startsWith("AGG|")) {
@@ -7283,6 +7429,13 @@ $("prjDesign").addEventListener("click", async (ev) => {
     if (!f.alias) f.alias = f.col;
     pqCommit(); return;
   }
+  if (b.dataset.k === "concat") {
+    const f = m.fields[i], c = pqConcatParse(f.expr);
+    const r = c && await pqConcatDialog({ ...c, name: f.alias });
+    if (!r) return;
+    f.expr = r.expr; f.alias = r.name || f.alias;
+    pqCommit(); return;
+  }
   if (b.dataset.k === "caseclr") { const f = m.fields[i]; f.fns = (f.fns || []).slice(0, -1); if (!f.fns.length) delete f.fns; pqCommit(); return; }
   if (b.dataset.k === "fnclr") { const f = m.fields[i]; f.fns = (f.fns || []).slice(0, -1); if (!f.fns.length) delete f.fns; pqCommit(); return; }
   if (b.dataset.k === "cfnclr") { const h = tr.querySelector(`[data-k=cfns][data-r="${b.dataset.r}"]`); h.value = JSON.stringify(JSON.parse(h.value).slice(0, -1)); if (pqCritUpdate(tr, m.fields[i], +b.dataset.r, "cfnclr")) pqCommit(); return; }
@@ -7313,7 +7466,28 @@ function pqSideQueries() {
   $("prjSideQCount").textContent = ` ${qs.length}`;
   $("prjSideQueries").innerHTML = qs.length ? qs.map((q) => `<button type="button" role="listitem" class="q${q.id === prj.qid ? " on" : ""}" data-qid="${q.id}" title="${esc(q.name)}${q.description ? "\n" + esc(q.description) : ""}\nClick to open it in the editor"${q.id === prj.qid ? ` aria-current="true"` : ""}><i class="bi bi-filetype-sql" aria-hidden="true"></i><span class="n">${esc(q.name)}</span><small>v${q.version}</small></button>`).join("")
     : `<p class="empty">No saved queries yet: write one, then Save.</p>`;
+  pqSideQFilter();
 }
+// The search: the queries whose name or description hold every word typed.
+function pqSideQFilter() {
+  const words = $("prjSideQSearch").value.toLowerCase().split(/\s+/).filter(Boolean), box = $("prjSideQueries");
+  let shown = 0;
+  for (const b of box.querySelectorAll("[data-qid]")) {
+    const q = (prj.queries || []).find((x) => x.id === +b.dataset.qid), hay = q ? (q.name + " " + (q.description || "")).toLowerCase() : "";
+    b.hidden = !words.every((w) => hay.includes(w));
+    if (!b.hidden) shown++;
+  }
+  const n = (prj.queries || []).length;
+  $("prjSideQCount").textContent = words.length ? ` ${shown}/${n}` : ` ${n}`;
+  let none = box.querySelector(".nomatch");
+  if (words.length && n && !shown) { if (!none) box.insertAdjacentHTML("beforeend", `<p class="empty nomatch">No query matches.</p>`); }
+  else if (none) none.remove();
+}
+$("prjSideQSearch").addEventListener("input", pqSideQFilter);
+$("prjSideQSearch").addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape" && ev.target.value) { ev.preventDefault(); ev.stopPropagation(); ev.target.value = ""; pqSideQFilter(); }
+  else if (ev.key === "Enter") { ev.preventDefault(); const b = $("prjSideQueries").querySelector("[data-qid]:not([hidden])"); if (b) b.click(); }
+});
 $("prjSideQueries").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-qid]");
   if (!b || +b.dataset.qid === prj.qid) return;

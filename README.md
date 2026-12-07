@@ -1210,6 +1210,14 @@ per line). Each is as tall as you drag its bottom-right corner.
   (up to 50 values), and OK warns when none of the CASE's values is among them, the sign of
   a CASE on the wrong column. The **CASE** column's form can also move the CASE to another
   column (*Column it works on*).
+- **Concatenate** (*Add column… → ＋ Concatenated column*, or **CONCAT** in the *Calculated
+  column* form) joins columns and text of your own into one column: a form lists the parts
+  in order (**＋ Column**, **＋ Text**, ↑ ↓ to move, × to remove), what goes *between the
+  parts* (a space, `, `, ` - `…) and the name in the output, and shows the SQL:
+  `IFNULL(o.tag, '') || ' - ' || IFNULL(o.name, '') AS "Tag and name"`. A column without a
+  value (NULL) counts as empty text (`''`), so the others still show. The column shows as
+  *CONCAT (3)* in the grid: click it to change the parts; one written in the SQL box in that
+  shape (`a || ', ' || b`) can be changed the same way.
   Type values plainly (`Ann`, `%ES`, `2026-01-01`): text is quoted for you; numbers,
   `NULL`, a column (`c.id`) and a function call (`lower(trim('aaa   '))`) stay as they are.
   A value typed without an operator gets one: `LIKE` when it holds `%`, `=` otherwise. An
@@ -1250,7 +1258,9 @@ tables in the rest of the panel's height. The line under the queries is dragged 
 shorter (a double-click: back to its default height, also remembered), and the small
 **New query** button beside the heading starts a new query, as *New* in *Query* does. The
 fold buttons (▸ Query, SQL, Diagram, Column definitions, Results and export) are bold,
-like *Databases and tables*.
+like *Databases and tables*. The **search box** above the queries shows only those whose name or
+description holds every word typed (the count reads *2/71*); Enter opens the first one, Esc
+clears it.
 
 **Saving.** The query's **Save** (and the project's, in its bar) turns green while there is
 something to save. The project's Save saves everything changed: the project (name,

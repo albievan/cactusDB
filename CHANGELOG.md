@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.62.49 — 2026-12-07
+
+- Advanced query builder: **Concatenate** as a calculated column (*Add column… → ＋
+  Concatenated column*, or CONCAT in the Calculated column form): columns and text joined in
+  the order given, with what goes between the parts; a column without a value (NULL) counts
+  as empty text (''). It shows as *CONCAT (n)* in the grid; a click changes it.
+- Advanced query builder: a **search box** above the project's queries in the left panel
+  (name and description; Enter opens the first match, Esc clears).
+
 ## 1.62.48 — 2026-11-27
 
 - Advanced query builder: the query's **Save** turns green while the query has changes to
