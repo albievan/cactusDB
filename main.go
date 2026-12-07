@@ -37,7 +37,7 @@ import (
 	"golang.org/x/term"
 )
 
-var version = "1.62.51"
+var version = "1.62.52"
 
 //go:embed web
 var webFS embed.FS

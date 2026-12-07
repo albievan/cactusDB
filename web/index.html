@@ -2763,7 +2763,7 @@
       <label class="form-label" for="pqConcatSep">Between the parts <span class="hint">(optional: a space, “, ”, “ - ”…; <code>\n</code> a new line, <code>\t</code> a tab)</span></label>
       <span class="pqconcatsep"><input class="form-control form-control-sm" id="pqConcatSep" spellcheck="false" placeholder="nothing">
       <select class="form-select form-select-sm" id="pqConcatSpecial" title="Put a special character between the parts" aria-label="A special character between the parts"><option value="">Special…</option><option value="\n">New line</option><option value=", \n">Comma, new line</option><option value="\n\n">Empty line</option><option value="\t">Tab</option><option value=" ">Space</option><option value=", ">Comma</option><option value=" - ">Dash</option><option value=" | ">Bar</option><option value="; ">Semicolon</option></select></span>
-      <p class="hint">A column without a value (NULL) counts as empty text (''), so the others still show.</p>
+      <p class="hint">A column without a value (NULL or empty) is left out, with its separator: “a, b”, not “a, , , b”.</p>
     </div>
     <div class="pqconcatsql"><span class="hint">SQL</span> <code id="pqConcatSql"></code></div>
     <div class="err" id="pqConcatErr" role="alert" hidden></div>
@@ -5565,10 +5565,15 @@ function pqConcatTextOf(x) {
   }
   return null;
 }
+// With a separator, it goes only between parts that have a value: each column
+// gets it in front when it isn't NULL or empty (IFNULL(', ' || NULLIF(x, ''), '')),
+// text of your own always, and substr drops the one in front of the first part:
+// "a, b" rather than "a, , , b".
 function pqConcatSql(parts, sep) {
-  const seq = [];
-  parts.forEach((p, i) => { if (i && sep !== "") seq.push({ t: "text", v: sep }); seq.push(p); });
-  return seq.map((p) => p.t === "col" ? `IFNULL(${p.v}, '')` : pqConcatText(p.v)).join(" || ");
+  if (sep === "") return parts.map((p) => p.t === "col" ? `IFNULL(${p.v}, '')` : pqConcatText(p.v)).join(" || ");
+  const s = pqConcatText(sep);
+  const body = parts.map((p) => p.t === "col" ? `IFNULL(${s} || NULLIF(${p.v}, ''), '')` : pqConcatText(sep + p.v)).join(" || ");
+  return `substr(${body}, ${[...sep].length + 1})`;
 }
 // pqSplitTop splits SQL at a top-level operator (outside quotes and parentheses).
 function pqSplitTop(e, op) {
@@ -5586,10 +5591,48 @@ function pqSplitTop(e, op) {
 }
 // pqConcatParse reads an expression written by pqConcatSql (or by hand in its
 // shape, with or without IFNULL): {parts, sep}, or null.
+const PQ_COLREF = /^(?:[A-Za-z_][\w$]*|"(?:[^"]|"")+")\s*\.\s*(?:[A-Za-z_][\w$]*|"(?:[^"]|"")+")$/;
+// pqConcatSkipParse reads the form with a separator only between values:
+// substr(IFNULL(sep || NULLIF(col, ''), '') || 'sep' || 'text' …, n).
+function pqConcatSkipParse(e) {
+  const m = /^substr\s*\(([\s\S]*)\)$/i.exec(e);
+  if (!m) return null;
+  const args = pqSplitTop(m[1], ",");
+  if (args.length !== 2 || !/^\d+$/.test(args[1])) return null;
+  const xs = pqSplitTop(args[0], "||");
+  let sep = null;
+  const raw = [];
+  for (const x of xs) {
+    const f = /^IFNULL\s*\(([\s\S]*)\)$/i.exec(x), fa = f && pqSplitTop(f[1], ",");
+    if (fa && fa.length === 2 && fa[1] === "''") {
+      const ys = pqSplitTop(fa[0], "||"), last = ys.pop(), n = last && /^NULLIF\s*\(\s*([\s\S]+?)\s*,\s*''\s*\)$/i.exec(last);
+      if (!n || !PQ_COLREF.test(n[1]) || !ys.length) return null;
+      const ts = ys.map(pqConcatTextOf);
+      if (ts.some((t) => t === null)) return null;
+      const s = ts.join("");
+      if (sep !== null && s !== sep) return null;
+      sep = s; raw.push({ t: "col", v: n[1] });
+      continue;
+    }
+    const tx = pqConcatTextOf(x);
+    if (tx === null) return null;
+    raw.push({ t: "text", v: tx });
+  }
+  if (sep === null || sep === "" || [...sep].length + 1 !== +args[1]) return null;
+  const parts = [];
+  for (const p of raw) {
+    if (p.t === "text") { if (!p.v.startsWith(sep)) return null; parts.push({ t: "text", v: p.v.slice(sep.length) }); }
+    else parts.push(p);
+  }
+  return parts.length >= 2 ? { parts, sep } : null;
+}
 function pqConcatParse(e) {
-  const xs = pqSplitTop(String(e || ""), "||");
+  e = String(e || "").trim();
+  const skip = pqConcatSkipParse(e);
+  if (skip) return skip;
+  const xs = pqSplitTop(e, "||");
   if (xs.length < 2) return null;
-  const ident = /^(?:[A-Za-z_][\w$]*|"(?:[^"]|"")+")\s*\.\s*(?:[A-Za-z_][\w$]*|"(?:[^"]|"")+")$/;
+  const ident = PQ_COLREF;
   const parts = [];
   let cols = 0;
   for (const x of xs) {

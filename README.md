@@ -1218,12 +1218,15 @@ per line). Each is as tall as you drag its bottom-right corner.
   in order (**＋ Column**, **＋ Text**, ↑ ↓ to move, × to remove), what goes *between the
   parts* (a space, `, `, ` - `…, or a special character from the *Special…* list: a new
   line, an empty line, a tab) and the name in the output, and shows the SQL:
-  `IFNULL(o.tag, '') || ' - ' || IFNULL(o.name, '') AS "Tag and name"`. A column without a
-  value (NULL) counts as empty text (`''`), so the others still show. The column shows as
+  `substr(IFNULL(' - ' || NULLIF(o.tag, ''), '') || IFNULL(' - ' || NULLIF(o.name, ''), ''), 4)
+  AS "Tag and name"`. A column without a value (NULL or empty) is left out together with its
+  separator, so the result reads `a, b`, never `a, , , b`, and is empty text (`''`) when
+  none has a value. (A concatenation saved before 1.62.52 still adds the separator for an
+  empty column: click its *CONCAT (n)* and OK to write it the new way.) The column shows as
   *CONCAT (3)* in the grid: click it to change the parts; one written in the SQL box in that
   shape (`a || ', ' || b`) can be changed the same way.
   In the form's text, `\n` is a new line, `\t` a tab (`\\` a backslash); in the SQL
-  they are `char(10)` and `char(9)` (`IFNULL(o.tag, '') || char(10) || IFNULL(o.name, '')`),
+  they are `char(10)` and `char(9)` (`IFNULL(char(10) || NULLIF(o.name, ''), '')`),
   and the grid shows a value's new lines as lines.
   Type values plainly (`Ann`, `%ES`, `2026-01-01`): text is quoted for you; numbers,
   `NULL`, a column (`c.id`) and a function call (`lower(trim('aaa   '))`) stay as they are.

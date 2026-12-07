@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.62.52 — 2026-12-07
+
+- Advanced query builder, Concatenate: the separator goes only between columns that have a
+  value; a NULL or empty one is left out with its separator ("In need of work, Rebind"
+  rather than "In need of work, , , , Rebind"). A concatenated column saved before: click
+  its CONCAT (n), then OK, to write it this way.
+
 ## 1.62.51 — 2026-12-07
 
 - Advanced query builder, speed: an `IN` list in the WHERE (`o.coded_tag IN ('034', '043')`;
