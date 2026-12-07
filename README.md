@@ -1223,6 +1223,8 @@ per line). Each is as tall as you drag its bottom-right corner.
   gets the **default separator** (a space, `, `, ` - `…, or a special character from the
   *Special…* list: a new line, an empty line, a tab). The form shows the SQL:
   `cdb_join(o.tag, ' - ', cdb_camel(TRIM(o.name)), char(10), 'end') AS "Tag and name"`.
+  A part's own separator can also be picked from its *Special…* list (new line, tab,
+  comma…), where *the default separator* empties it again.
   A column without a value (NULL or empty) is left out together with the separator in
   front of it, so the result reads `a, b`, never `a, , , b`, and is empty text (`''`) when
   none has a value. The column shows as *CONCAT (3)* in the grid: click it to change the
@@ -1316,6 +1318,25 @@ that connection's key; changing a connection's password re-seals only its share.
    transactions as any query (below). Your text is never sent to a source database.
 3. The copies are the only thing written, and your query runs on a connection that
    attaches them read-only and is itself `query_only`.
+
+### Tables and grids: column widths, copying rows
+
+In every table of the page (the Data tab's grid, the advanced query builder's
+results, a file's preview, the lists of projects, queries, users…):
+
+- **Column width:** drag the right edge of a column's header (the cursor changes
+  to ↔). The width is kept for that table with those columns, also after it is
+  drawn again (a new run, another page). Double-click the edge to give the table its
+  own widths back. A value wider than its column ends in "…".
+- **Selecting rows:** in a data grid, click a row; in any table, Ctrl-click (⌘-click
+  on a Mac) adds or removes a row and Shift-click selects every row from the last
+  one. A bar at the bottom shows how many rows are selected, with **Copy as CSV**
+  (comma separated, the column names first, a value with a comma, a quote or a new
+  line in quotes; Ctrl/⌘+C does the same) and **Copy as JSON** (a list of objects,
+  one per row, numbers as numbers and NULL as `null`), **Select all** (the rows
+  shown) and ✕ (or Esc) to clear the selection. Paste them into a spreadsheet, an
+  editor or a message. A data grid's rows are copied with their full values, also
+  where the grid shows them cut short.
 
 ### Browsing objects: views, stored procedures, generators…
 

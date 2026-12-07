@@ -588,8 +588,12 @@ func typedCond(rc rawCond, col, kind string, textDates bool) (pushCond, bool) {
 		pc := pushCond{Col: col, Op: "IN"}
 		for _, v := range rc.vals {
 			switch {
-			case isTextKind(kind) && v.kind == 's':
-				pc.Args = append(pc.Args, v.text)
+			case isTextKind(kind):
+				t, ok := textLit(v)
+				if !ok {
+					return pushCond{}, false
+				}
+				pc.Args = append(pc.Args, t)
 			case isNumericKind(kind) && v.kind == 'n':
 				i, err := strconv.ParseInt(v.text, 10, 64)
 				if err != nil {
@@ -690,10 +694,29 @@ func typedCond(rc rawCond, col, kind string, textDates bool) (pushCond, bool) {
 			pc.Op, pc.Args = "<=", []any{*hi}
 		}
 		return pc, true
-	case isTextKind(kind) && rc.op == "=" && len(rc.vals) == 1 && rc.vals[0].kind == 's':
-		return pushCond{Col: col, Op: "=", Args: []any{rc.vals[0].text}}, true
+	case isTextKind(kind) && rc.op == "=" && len(rc.vals) == 1:
+		if t, ok := textLit(rc.vals[0]); ok {
+			return pushCond{Col: col, Op: "=", Args: []any{t}}, true
+		}
 	}
 	return pushCond{}, false
+}
+
+// textLit is a literal compared with a text column as SQLite compares it: the
+// staged column has TEXT affinity, so a whole number (tag = 590, as a filter
+// typed in the grid is written) is compared as its text, '590'.
+func textLit(v ptok) (string, bool) {
+	switch v.kind {
+	case 's':
+		return v.text, true
+	case 'n':
+		i, err := strconv.ParseInt(v.text, 10, 64)
+		if err != nil {
+			return "", false
+		}
+		return strconv.FormatInt(i, 10), true
+	}
+	return "", false
 }
 
 func widened(col string, lo, hi float64, arg func(float64) any) (pushCond, bool) {

@@ -82,6 +82,19 @@ func (r *projectRun) close() {
 	}
 }
 
+// closeSoon cancels the run and cleans it up: now when it has stopped, or in
+// the background when a read the database is slow to give up is still going,
+// so the caller (holding the project) doesn't wait for it.
+func (r *projectRun) closeSoon() {
+	r.cancel()
+	select {
+	case <-r.done:
+		r.close()
+	default:
+		go r.close()
+	}
+}
+
 func (r *projectRun) fail(kind string, err error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -298,8 +311,16 @@ func (s *server) handleProjectRun(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, fail)
 		return
 	}
-	if ps.run != nil {
-		ps.run.close()
+	// The run before it is cancelled and cleaned up on its own: a read the
+	// database is slow to give up mustn't hold the project (every request of it
+	// waits on ps.mu) until it stops.
+	if old := ps.run; old != nil {
+		old.mu.Lock()
+		if old.state == "loading" || old.state == "querying" {
+			old.state = "cancelled"
+		}
+		old.mu.Unlock()
+		old.closeSoon()
 	}
 	ps.run = run
 	limits := ps.data.Limits

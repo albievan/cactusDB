@@ -582,7 +582,10 @@
   .pqconcat #pqConcatRows td.pqfns { width: 40%; white-space: nowrap; }
   .pqconcat #pqConcatRows .pqchain { font-size: 12px; margin-right: 4px; white-space: normal; }
   .pqconcat #pqConcatRows .pqfn { display: inline-block; width: auto; max-width: 150px; }
-  .pqconcat #pqConcatRows .pqsep { width: 90px; }
+  .pqconcat #pqConcatRows .pqsepbox { display: flex; gap: 4px; }
+  .pqconcat #pqConcatRows .pqsep { width: 80px; }
+  .pqconcat #pqConcatRows .pqsepsp { width: 34px; padding-right: 0; flex: 0 0 auto; color: transparent; }
+  .pqconcat #pqConcatRows .pqsepsp option { color: var(--text, inherit); }
   .pqconcat #pqConcatRows .pqgrip { cursor: grab; color: var(--muted); padding: 0 4px; user-select: none; }
   .pqconcat #pqConcatRows tr.dragging { opacity: .45; }
   .pqconcat #pqConcatRows .btn-link { padding: 0 5px; }
@@ -992,6 +995,18 @@
   th.n { z-index: 2; }
   td.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 12px; }
   td.null { color: var(--null); font-style: italic; }
+  /* Any table: column widths of the user's own, selected rows and the bar copying them. */
+  th.tk-edge, body.tk-resizing, body.tk-resizing * { cursor: col-resize !important; }
+  body.tk-resizing { user-select: none; }
+  table.tk-fixed { table-layout: fixed; max-width: none; }
+  table.tk-fixed > thead > tr > th, table.tk-fixed > tbody > tr > td { overflow: hidden; text-overflow: ellipsis; }
+  th.tk-edge { box-shadow: inset -3px 0 0 var(--accent); }
+  .table > tbody > tr.tk-sel > td, .table > tbody > tr.tk-sel > td.n { background-color: var(--accent-soft) !important; box-shadow: inset 0 0 0 9999px transparent; }
+  table.datagrid tbody tr:not(.grp) td { cursor: default; }
+  .tkbar { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 1090; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    padding: 8px 12px; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.25); max-width: calc(100vw - 32px); }
+  .tkbar[hidden] { display: none; }
+  .tkbar #tkCount { font-weight: 600; margin-right: 4px; }
   table.datagrid { width: auto; }
   .table > :not(caption) > * > th { background-color: var(--panel-2); }
   .table > :not(caption) > * > td.n { background-color: var(--panel-2); box-shadow: none; }
@@ -2866,6 +2881,13 @@
   </div>
 </div>
 
+<div class="tkbar" id="tkBar" role="toolbar" aria-label="Selected rows" hidden>
+  <span id="tkCount"></span>
+  <button type="button" class="btn btn-sm btn-primary" id="tkCsv" title="Copy the selected rows as comma separated values, with the column names first (Ctrl/Cmd+C)"><i class="bi bi-clipboard" aria-hidden="true"></i> Copy as CSV</button>
+  <button type="button" class="btn btn-sm btn-outline-primary" id="tkJson" title="Copy the selected rows as JSON: a list of objects, one per row"><i class="bi bi-braces" aria-hidden="true"></i> Copy as JSON</button>
+  <button type="button" class="btn btn-sm btn-outline-secondary" id="tkAll" title="Select all the rows shown in this table">Select all</button>
+  <button type="button" class="btn btn-sm btn-link" id="tkClear" title="Clear the selection (Esc)" aria-label="Clear the selection">✕</button>
+</div>
 <script src="vendor/bootstrap-5.3.8/bootstrap.bundle.min.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
@@ -5702,6 +5724,8 @@ function pqConcatDialog(init = {}) {
       `<option value="${PQ_JOIN_TEXT}">✎ text of your own…</option>`;
     const fnOpts = `<option value="">+ function…</option>` + PQ_FNS.filter((x) => x.p === undefined).map((x) => `<option value="${x.k}">${esc(x.label)}</option>`).join("") +
       `<optgroup label="Formats">${PQ_FN_PRESETS.map(([k, l]) => `<option value="${esc(k)}">${esc(l)}</option>`).join("")}</optgroup>`;
+    // The same choices as the default separator's Special… list, and the default itself.
+    const sepOpts = $("pqConcatSpecial").innerHTML + `<option value="${PQ_JOIN_TEXT}">the default separator</option>`;
     const fnCell = (fns) => `<span class="pqchain" title="The functions, first to last: ${esc(pqFnText(fns) || "none")}">${fns.length ? esc(pqFnText(fns)) : ""}</span>` +
       (fns.length ? `<button type="button" class="btn btn-sm btn-link" data-a="nofn" title="Take the last function off" aria-label="Take the last function off">⌫</button>` : "") +
       `<select class="form-select form-select-sm pqfn" aria-label="Add a function" title="Add a function: it works on the value after the ones before it, e.g. TRIM then camelCase">${fnOpts}</select>`;
@@ -5710,7 +5734,8 @@ function pqConcatDialog(init = {}) {
       ? `<select class="form-select form-select-sm pqcol" aria-label="A column, or text of your own">${colOpts(p.v)}</select>`
       : `<input class="form-control form-control-sm pqtext" value="${esc(pqEsc(p.v))}" spellcheck="false" placeholder="text (\\n: a new line)" aria-label="Text" title="Text of your own; \\n is a new line, \\t a tab">`}</td>` +
       `<td class="pqfns">${p.t === "col" ? fnCell(p.fns || []) : ""}</td>` +
-      `<td><input class="form-control form-control-sm pqsep" value="${p.sep !== null && p.sep !== undefined ? esc(pqEsc(p.sep)) : ""}" spellcheck="false" placeholder="default" aria-label="The separator in front of it" title="The separator in front of this part; empty is the default one below (\\n a new line, \\t a tab)"></td>` +
+      `<td><span class="pqsepbox"><input class="form-control form-control-sm pqsep" value="${p.sep !== null && p.sep !== undefined ? esc(pqEsc(p.sep)) : ""}" spellcheck="false" placeholder="default" aria-label="The separator in front of it" title="The separator in front of this part; empty is the default one below (\\n a new line, \\t a tab)">` +
+      `<select class="form-select form-select-sm pqsepsp" title="Put a special character in front of this part, or use the default separator" aria-label="A special character in front of this part">${sepOpts}</select></span></td>` +
       `<td><button type="button" class="btn btn-sm btn-link" data-a="up" title="Move up" aria-label="Move up">↑</button></td>` +
       `<td><button type="button" class="btn btn-sm btn-link" data-a="down" title="Move down" aria-label="Move down">↓</button></td>` +
       `<td><button type="button" class="btn btn-sm btn-link" data-a="rm" title="Remove" aria-label="Remove">×</button></td></tr>`;
@@ -5722,7 +5747,7 @@ function pqConcatDialog(init = {}) {
     const show = () => {
       const ps = read();
       $("pqConcatSql").textContent = ps.length ? pqConcatSql(ps, pqUnesc($("pqConcatSep").value)) : "—";
-      [...body.rows].forEach((r, i) => { const x = r.querySelector(".pqsep"); x.disabled = i === 0; x.placeholder = i === 0 ? "—" : "default"; });
+      [...body.rows].forEach((r, i) => { const x = r.querySelector(".pqsep"); x.disabled = r.querySelector(".pqsepsp").disabled = i === 0; x.placeholder = i === 0 ? "—" : "default"; });
     };
     const parts = init.parts && init.parts.length ? init.parts : [{ t: "col", v: "" }, { t: "col", v: "" }];
     body.innerHTML = parts.map(row).join("");
@@ -5746,7 +5771,10 @@ function pqConcatDialog(init = {}) {
     });
     on(body, "change", (ev) => {
       const tr = ev.target.closest("tr");
-      if (ev.target.classList.contains("pqfn") && ev.target.value) {
+      if (ev.target.classList.contains("pqsepsp") && ev.target.value) {
+        const x = tr.querySelector(".pqsep");
+        x.value = ev.target.value === PQ_JOIN_TEXT ? "" : ev.target.value; ev.target.value = "";
+      } else if (ev.target.classList.contains("pqfn") && ev.target.value) {
         const f = [...fnsOf(tr), ev.target.value];
         tr.dataset.fns = JSON.stringify(f); tr.querySelector(".pqfns").innerHTML = fnCell(f);
       } else if (ev.target.classList.contains("pqcol") && ev.target.value === PQ_JOIN_TEXT) {
@@ -10299,7 +10327,7 @@ function groupedGridHtml(res, sort, gidx, open) {
     for (const [i, r] of g.rows) {
       if (shown >= LIMIT) { hidden++; continue; }
       shown++;
-      h += `<tr class="gr" style="--lvl:${lvl + 1}"><td class="n">${i + 1}</td>` + r.map(gridCell).join("") + `</tr>`;
+      h += `<tr class="gr" data-ri="${i}" style="--lvl:${lvl + 1}"><td class="n">${i + 1}</td>` + r.map(gridCell).join("") + `</tr>`;
     }
     return h;
   }).join("");
@@ -10334,7 +10362,7 @@ function gridHtml(res, sort, shown, page) {
   if (page) rows = rows.slice(page.from, page.from + page.size);
   const more = page ? 0 : rows.length - shown;
   if (more > 0) rows = rows.slice(0, shown);
-  const body = rows.map(([i, r]) => `<tr><td class="n">${i + 1}</td>` + r.map(gridCell).join("") + `</tr>`).join("") +
+  const body = rows.map(([i, r]) => `<tr data-ri="${i}"><td class="n">${i + 1}</td>` + r.map(gridCell).join("") + `</tr>`).join("") +
     (more > 0 ? `<tr><td class="n"></td><td colspan="${res.columns.length}"><button class="btn btn-sm btn-outline-secondary" data-act="more-rows">Show ${Math.min(more, GRID_PAGE).toLocaleString()} more of ${more.toLocaleString()} rows not shown</button></td></tr>` : "");
   return `<table class="table table-sm table-striped table-hover datagrid"><thead>${head}</thead><tbody>${body}</tbody></table>`;
 }
@@ -12380,6 +12408,204 @@ $("cvEnv").addEventListener("click", async (ev) => {
   cv.revealed[k] = value;
   if (cv.d) cvRender(cv.d);
 });
+// ---- Any table: resizable columns, rows to select and copy ----------------
+// Every table with a header (the data grids, the lists) gets both, except the
+// forms laid out as tables and the column definitions, which size their own.
+// A column: drag the right edge of its header; the width is remembered for a
+// table with those columns, a double-click on the edge gives the table its own
+// widths back. Rows: a click selects a row of a data grid; Ctrl/Cmd-click adds
+// or removes one, Shift-click a range, in any table. The bar that shows copies
+// them (Ctrl/Cmd+C too) as comma separated values or as JSON.
+const TK_SKIP = ".pqcaserows, table.dif, #prjDesign table, .cvset";
+const tkOn = (t) => t && t.tHead && t.tHead.rows.length && !t.matches(TK_SKIP);
+const TK_EDGE = 6;
+let tkSel = { table: null, rows: new Set(), last: null }, tkRs = null, tkNoClick = 0;
+const tkColW = new Map();
+try { for (const [k, v] of JSON.parse(localStorage.getItem("cactusdb.colWidths") || "[]")) tkColW.set(k, v); } catch (e) { /* no storage */ }
+const tkSaveW = () => { try { localStorage.setItem("cactusdb.colWidths", JSON.stringify([...tkColW].slice(-200))); } catch (e) { /* no storage */ } };
+// tkHead is a table's header row of columns (the last one), or null when a cell spans columns.
+const tkHead = (t) => { const r = t.tHead.rows[t.tHead.rows.length - 1]; return r && [...r.cells].every((c) => c.colSpan === 1) ? r : null; };
+const tkText = (th) => { const c = th.cloneNode(true); c.querySelectorAll(".dir, .colrs").forEach((x) => x.remove()); return c.textContent.trim(); };
+const tkKey = (t, hr) => { const box = t.id ? t : t.closest("[id]"); return (box ? box.id : "") + "|" + [...hr.cells].map(tkText).join("\u0001"); };
+// tkFix gives the table fixed column widths (ws, or the ones it has now) so one can change.
+function tkFix(t, hr, ws) {
+  if (!ws) ws = [...hr.cells].map((c) => Math.max(24, Math.round(c.getBoundingClientRect().width)));
+  let cg = t.querySelector(":scope > colgroup.tk");
+  if (!cg) { cg = document.createElement("colgroup"); cg.className = "tk"; t.insertBefore(cg, t.firstChild); }
+  cg.innerHTML = ws.map((w) => `<col style="width:${w}px">`).join("");
+  t.classList.add("tk-fixed"); t.style.width = ws.reduce((a, b) => a + b, 0) + "px";
+  return ws;
+}
+function tkUnfix(t) {
+  const cg = t.querySelector(":scope > colgroup.tk");
+  if (cg) cg.remove();
+  t.classList.remove("tk-fixed"); t.style.width = "";
+}
+// A table shown again with the same columns gets the widths given before.
+function tkRestore(t) {
+  if (!tkOn(t)) return;
+  const hr = tkHead(t), ws = hr && tkColW.get(tkKey(t, hr));
+  if (ws && ws.length === hr.cells.length) tkFix(t, hr, ws);
+}
+const tkEdge = (ev) => {
+  const th = ev.target.closest && ev.target.closest("th"), t = th && th.closest("table");
+  if (!th || !tkOn(t) || th.parentNode !== tkHead(t)) return null;
+  const r = th.getBoundingClientRect();
+  return r.right - ev.clientX <= TK_EDGE && ev.clientX <= r.right + 2 ? { th, t } : null;
+};
+document.addEventListener("mousemove", (ev) => {
+  if (tkRs) {
+    const w = Math.max(24, Math.round(tkRs.w0 + ev.clientX - tkRs.x0));
+    tkRs.ws[tkRs.i] = w; tkRs.col.style.width = w + "px";
+    tkRs.t.style.width = tkRs.ws.reduce((a, b) => a + b, 0) + "px";
+    return;
+  }
+  const th = ev.target.closest && ev.target.closest("th");
+  if (th) th.classList.toggle("tk-edge", !!tkEdge(ev));
+}, { passive: true });
+document.addEventListener("mousedown", (ev) => {
+  if (ev.button !== 0) return;
+  const e = tkEdge(ev);
+  if (!e) return;
+  ev.preventDefault(); ev.stopPropagation();
+  const hr = tkHead(e.t), i = [...hr.cells].indexOf(e.th);
+  const ws = tkFix(e.t, hr, e.t.classList.contains("tk-fixed") ? [...e.t.querySelectorAll(":scope > colgroup.tk > col")].map((c) => parseFloat(c.style.width)) : null);
+  tkRs = { t: e.t, hr, i, ws, col: e.t.querySelectorAll(":scope > colgroup.tk > col")[i], x0: ev.clientX, w0: ws[i] };
+  document.body.classList.add("tk-resizing");
+}, true);
+document.addEventListener("mouseup", () => {
+  if (!tkRs) return;
+  tkColW.set(tkKey(tkRs.t, tkRs.hr), tkRs.ws); tkSaveW();
+  tkRs = null; tkNoClick = Date.now();
+  document.body.classList.remove("tk-resizing");
+});
+document.addEventListener("dblclick", (ev) => {
+  const e = tkEdge(ev);
+  if (!e) return;
+  ev.preventDefault(); ev.stopPropagation();
+  tkColW.delete(tkKey(e.t, tkHead(e.t))); tkSaveW(); tkUnfix(e.t);
+}, true);
+// Rows: which can be selected, and the selection.
+const tkRowOk = (tr) => tr && tr.parentNode && tr.parentNode.tagName === "TBODY" && !tr.classList.contains("grp") && !tr.querySelector("[data-act=more-rows], .empty, .fnomatch");
+function tkSelShow() {
+  const live = tkSel.table && tkSel.table.isConnected;
+  if (!live) { tkSel = { table: null, rows: new Set(), last: null }; }
+  for (const tr of tkSel.rows) if (!tr.isConnected) tkSel.rows.delete(tr);
+  const n = tkSel.rows.size, bar = $("tkBar");
+  // A table in a dialog: the bar goes into the dialog, above the page.
+  const home = (n && tkSel.table.closest("dialog")) || document.body;
+  if (bar.parentNode !== home) home.appendChild(bar);
+  bar.hidden = !n;
+  const txt = `${n.toLocaleString()} row${n === 1 ? "" : "s"} selected`;
+  if (n && $("tkCount").textContent !== txt) $("tkCount").textContent = txt;
+}
+function tkSelClear() { for (const tr of tkSel.rows) tr.classList.remove("tk-sel"); tkSel = { table: null, rows: new Set(), last: null }; tkSelShow(); }
+function tkSelect(tr, how) {
+  const t = tr.closest("table");
+  if (tkSel.table !== t) { tkSelClear(); tkSel.table = t; }
+  const rows = [...t.tBodies].flatMap((b) => [...b.rows]).filter(tkRowOk);
+  if (how === "range" && tkSel.last && tkSel.last.isConnected) {
+    const a = rows.indexOf(tkSel.last), b = rows.indexOf(tr);
+    for (let i = Math.min(a, b); i <= Math.max(a, b); i++) { tkSel.rows.add(rows[i]); rows[i].classList.add("tk-sel"); }
+  } else if (how === "toggle") {
+    if (tkSel.rows.has(tr)) { tkSel.rows.delete(tr); tr.classList.remove("tk-sel"); } else { tkSel.rows.add(tr); tr.classList.add("tk-sel"); }
+    tkSel.last = tr;
+  } else {
+    for (const x of tkSel.rows) x.classList.remove("tk-sel");
+    tkSel.rows = new Set([tr]); tr.classList.add("tk-sel"); tkSel.last = tr;
+  }
+  tkSelShow();
+}
+document.addEventListener("click", (ev) => {
+  if (Date.now() - tkNoClick < 400 && ev.target.closest && ev.target.closest("th")) { ev.preventDefault(); ev.stopPropagation(); tkNoClick = 0; return; }
+  const tr = ev.target.closest && ev.target.closest("tr"), t = tr && tr.closest("table");
+  if (!tkOn(t) || !tkRowOk(tr) || ev.target.closest("button, a, input, select, textarea, label, [data-act], [contenteditable]")) return;
+  const mod = ev.ctrlKey || ev.metaKey, range = ev.shiftKey;
+  if (mod || range) {
+    ev.preventDefault(); ev.stopPropagation();
+    const sel = window.getSelection(); if (range && sel) sel.removeAllRanges();
+    tkSelect(tr, range ? "range" : "toggle");
+  } else if (t.classList.contains("datagrid")) {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && t.contains(sel.anchorNode)) return; // text being selected
+    if (tkSel.rows.size === 1 && tkSel.rows.has(tr)) tkSelClear(); else tkSelect(tr, "one");
+  }
+}, true);
+// The selected rows as columns and values: a data grid's own values (not cut
+// short, numbers and NULLs as they are) where the page has them, else the text shown.
+const TK_SRC = { grid: () => state.result, prjGrid: () => prj.result };
+function tkData() {
+  const t = tkSel.table, rows = [...t.tBodies].flatMap((b) => [...b.rows]).filter((r) => tkSel.rows.has(r));
+  const box = Object.keys(TK_SRC).find((id) => t.closest("#" + id)), res = box && TK_SRC[box]();
+  if (res && rows.every((r) => r.dataset.ri !== undefined && res.rows[+r.dataset.ri]))
+    return { cols: res.columns, rows: rows.map((r) => res.rows[+r.dataset.ri]) };
+  const hr = t.tHead.rows[t.tHead.rows.length - 1], ths = [...hr.cells];
+  const keep = ths.map((th, i) => !th.classList.contains("n") && tkText(th) !== "" ? i : -1).filter((i) => i >= 0);
+  return { cols: keep.map((i) => tkText(ths[i])), rows: rows.filter((r) => r.cells.length === ths.length).map((r) => keep.map((i) => {
+    const td = r.cells[i];
+    if (td.classList.contains("null")) return null;
+    let v = td.innerText.replace(/\s+$/, "");
+    if (v.endsWith("…") && td.title && td.title.length >= v.length - 1) v = td.title;
+    if (td.classList.contains("num") && v !== "" && !isNaN(+v.replace(/,/g, ""))) return +v.replace(/,/g, "");
+    return v;
+  })) };
+}
+const tkCsvCell = (v) => { if (v === null || v === undefined) return ""; const s = typeof v === "object" ? JSON.stringify(v) : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+function tkFormat(fmt) {
+  const { cols, rows } = tkData();
+  if (fmt === "csv") return [cols, ...rows].map((r) => r.map(tkCsvCell).join(",")).join("\r\n") + "\r\n";
+  const names = [], seen = new Map();
+  for (const c of cols) { const n = (seen.get(c) || 0) + 1; seen.set(c, n); names.push(n > 1 ? `${c}_${n}` : c); }
+  return JSON.stringify(rows.map((r) => Object.fromEntries(names.map((c, i) => [c, r[i] === undefined ? null : r[i]]))), null, 2);
+}
+// The clipboard: the browser's own where the page may use it (https, localhost),
+// a copy from a hidden text box otherwise (an http address on the network).
+async function tkClip(text) {
+  try { if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(text); return true; } } catch (e) { /* fall back */ }
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+  (document.querySelector("dialog[open]") || document.body).appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  ta.remove();
+  return ok;
+}
+async function tkCopy(fmt) {
+  if (!tkSel.rows.size) return;
+  const n = tkSel.rows.size, ok = await tkClip(tkFormat(fmt));
+  toast(ok ? `${n.toLocaleString()} row${n === 1 ? "" : "s"} copied as ${fmt === "csv" ? "comma separated values" : "JSON"}` : "The browser didn't allow copying to the clipboard", !ok);
+}
+$("tkCsv").addEventListener("click", () => tkCopy("csv"));
+$("tkJson").addEventListener("click", () => tkCopy("json"));
+$("tkAll").addEventListener("click", () => {
+  const t = tkSel.table;
+  if (!t) return;
+  for (const tr of [...t.tBodies].flatMap((b) => [...b.rows]).filter(tkRowOk)) { tkSel.rows.add(tr); tr.classList.add("tk-sel"); }
+  tkSelShow();
+});
+$("tkClear").addEventListener("click", tkSelClear);
+document.addEventListener("keydown", (ev) => {
+  if (!tkSel.rows.size) return;
+  const a = document.activeElement, typing = a && (a.matches("input, textarea, select, [contenteditable]"));
+  if (ev.key === "Escape" && !document.querySelector("dialog[open]")) { tkSelClear(); return; }
+  if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "c" && !typing) {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed) return; // text of its own being copied
+    ev.preventDefault(); tkCopy("csv");
+  }
+});
+// Tables drawn again: widths given back, a selection in a table that's gone cleared.
+new MutationObserver((ms) => {
+  for (const m of ms) for (const nd of m.addedNodes) {
+    if (nd.nodeType !== 1) continue;
+    if (nd.tagName === "TABLE") tkRestore(nd);
+    else if (nd.querySelector) nd.querySelectorAll("table").forEach(tkRestore);
+    if (nd.tagName === "THEAD" || nd.tagName === "TR") { const t = nd.closest("table"); if (t && !t.querySelector(":scope > colgroup.tk")) tkRestore(t); }
+  }
+  // Only a selection whose table was drawn again (not the bar's own changes).
+  if (tkSel.table && (!tkSel.table.isConnected || [...tkSel.rows].some((tr) => !tr.isConnected))) tkSelShow();
+}).observe(document.body, { childList: true, subtree: true });
+document.querySelectorAll("table").forEach(tkRestore);
 </script>
 </body>
 </html>

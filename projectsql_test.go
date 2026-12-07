@@ -167,6 +167,15 @@ func TestProjectPushdown(t *testing.T) {
 	if in := gi["maria.orders"]; len(in) != 1 || in[0].Op != "IN" || in[0].Args[2] != int64(-3) {
 		t.Errorf("IN numbers: %+v", in)
 	}
+	// A whole number on a text column (a filter typed in the grid: tag = 590) is
+	// compared as text in the staged copy, so it goes to the source as '590'.
+	gt := pushFor(t, `SELECT * FROM fb.customer c WHERE c.name = 590 AND c.city IN (34, 43)`)["fb.customer"]
+	if len(gt) != 2 || gt[0].Args[0] != "590" || gt[1].Op != "IN" || gt[1].Args[0] != "34" || gt[1].Args[1] != "43" {
+		t.Errorf("number on a text column: %+v", gt)
+	}
+	if g := pushFor(t, `SELECT * FROM fb.customer c WHERE c.name = 5.0`); len(g) != 0 {
+		t.Errorf("a decimal on a text column was pushed: %+v", g)
+	}
 	// RIGHT JOIN: the table after it is not nullable; LEFT side of WITH queries.
 	if g := pushFor(t, `SELECT * FROM maria.orders o RIGHT JOIN fb.customer c ON c.id = o.customer_id WHERE c.id = 1`); len(g["fb.customer"]) != 1 {
 		t.Errorf("RIGHT JOIN's right table: %+v", g)

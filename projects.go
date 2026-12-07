@@ -97,7 +97,7 @@ func (s *server) closeProject(id string) {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
 	if ps.run != nil {
-		ps.run.close()
+		ps.run.closeSoon()
 		ps.run = nil
 	}
 	if ps.exportAll != nil {

@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.62.54 — 2026-12-07
+
+- Advanced query builder, speed: a filter with a whole number on a text column
+  (`opt_conserva.cons_tag = 590` on a `char(3)` column, as a value typed in the grid is
+  written) is sent to the table's database as `'590'`, as SQLite compares it, instead
+  of reading the whole table (a query on a large table didn't get its first row in
+  minutes); `IN (34, 43)` on a text column likewise.
+- Advanced query builder: running a query again while the one before it is still reading
+  no longer waits for that read to stop: the project (and the page) kept waiting on a
+  database slow to give up the read, until the browser gave up after about 45 s and
+  the server seemed not to answer.
+- Concatenate: each part's own separator has a *Special…* list too (new line, tab,
+  comma…, or *the default separator*).
+- Every table and grid: drag the right edge of a column's header to make it wider or
+  narrower (kept for that table, double-click the edge for the table's own widths);
+  select rows (click a data grid's row, Ctrl/⌘-click to add one, Shift-click a range)
+  and copy them as comma separated values or as JSON from the bar that shows, or with
+  Ctrl/⌘+C.
+
 ## 1.62.53 — 2026-12-07
 
 - Advanced query builder, Concatenate: each column part can have functions applied in
