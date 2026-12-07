@@ -712,6 +712,7 @@
   .dlbtn { font-size: 12px; padding: 0 6px; line-height: 1.6; margin-left: 6px; vertical-align: baseline; white-space: nowrap; }
   .prjexpnote .dlbtn { margin: 0 6px 0 0; }
   .prjgrid { flex: 1; overflow: auto; min-height: 160px; border: 1px solid var(--border); border-radius: 6px; }
+  #prjBusyDetail { white-space: pre-line; }
   .prjgrid tbody td { white-space: pre; } /* a value's new lines (a concatenation's \n) show as lines */
   @media (max-width: 900px) { .prjbody { grid-template-columns: minmax(0, 1fr); } .prjsec + .prjsec { border-left: 0; border-top: 1px solid var(--border); } }
   #comparePane { display: grid; grid-template-rows: auto auto 1fr; background: var(--panel); min-height: 0; }
@@ -6097,7 +6098,12 @@ function prjBusy(on, st) {
   const ts = st.tables || [], done = ts.filter((t) => t.done).length, rows = ts.reduce((n, t) => n + (t.rows || 0), 0);
   if (st.state === "loading") {
     $("prjBusyWhat").textContent = "Reading the rows the query needs…";
-    $("prjBusyDetail").textContent = ts.length ? `${done} of ${ts.length} table${ts.length === 1 ? "" : "s"} read · ${rows.toLocaleString()} row${rows === 1 ? "" : "s"} so far` : "";
+    // The table being read: filtered at the database (the WHERE's conditions it
+    // can take), or read whole; and a database that hasn't sent a row yet.
+    const cur = ts.find((t) => !t.done), secs = (Date.now() - prj.busyAt) / 1000;
+    $("prjBusyDetail").textContent = ts.length ? `${done} of ${ts.length} table${ts.length === 1 ? "" : "s"} read · ${rows.toLocaleString()} row${rows === 1 ? "" : "s"} so far` +
+      (cur ? `\nReading ${cur.alias}.${cur.name}: ${cur.pushed && cur.pushed.length ? "only the rows where " + cur.pushed.join(" AND ") : "the whole table (no condition of the WHERE can be sent to the database)"}` +
+        (!cur.rows && secs > 10 ? "\nThe database hasn't sent a row yet: it is still searching the table (or busy)." : "") : "") : "";
     const bar = $("prjBusyBar");
     bar.parentElement.classList.toggle("indef", !ts.length);
     bar.style.width = ts.length ? Math.max(4, Math.round(done / ts.length * 100)) + "%" : "";

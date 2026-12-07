@@ -89,6 +89,14 @@ ORDER BY o.id`
 	if !strings.Contains(tables, `"name":"orders","pushed":["o.order_date \u003e= '2026-01-01'"],"rows":3`) {
 		t.Errorf("pushdown: %s", tables)
 	}
+	// IN goes to the source too: only the rows of the list are read.
+	st = run(`SELECT o.id FROM maria.orders o WHERE o.id IN (10, 12) ORDER BY o.id`)
+	if got := toJSON(st["result"].(map[string]any)["rows"]); got != `[[10],[12]]` {
+		t.Errorf("IN rows: %s", got)
+	}
+	if tb := toJSON(st["tables"]); !strings.Contains(tb, `"pushed":["o.id IN (10, 12)"],"rows":2`) {
+		t.Errorf("IN pushdown: %s", tb)
+	}
 	// The order without a customer and the customer without orders: NULL keys
 	// don't join, and a LEFT JOIN keeps the customer.
 	st = run(`SELECT c.name, COUNT(o.id) AS n FROM fb.customer c LEFT JOIN maria.orders o ON o.customer_id = c.id GROUP BY c.name ORDER BY c.name`)

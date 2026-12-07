@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.62.51 — 2026-12-07
+
+- Advanced query builder, speed: an `IN` list in the WHERE (`o.coded_tag IN ('034', '043')`;
+  text values on a text column, whole numbers on a number column) is sent to the table's
+  database, so only those rows are read instead of the whole table (a query on a large
+  production table could take minutes).
+- Advanced query builder, progress: the rows read so far are shown every quarter second; the
+  card names the table being read and whether only some of its rows or the whole table is
+  read, and says when the database hasn't sent a row yet.
+
 ## 1.62.50 — 2026-12-07
 
 - Advanced query builder, Concatenate: special characters between the parts or in a text

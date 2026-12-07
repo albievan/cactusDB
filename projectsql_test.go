@@ -158,6 +158,15 @@ func TestProjectPushdown(t *testing.T) {
 	if g[3].Op != "IS NULL" || g[4].Op != "<=" || g[4].Args[0] != int64(-2) {
 		t.Errorf("is null / negative: %+v %+v", g[3], g[4])
 	}
+	// IN: a list of text values on a text column, of whole numbers on a number
+	// column; anything else (a decimal, a subquery, NOT IN) stays in the staged query.
+	gi := pushFor(t, `SELECT * FROM maria.orders o JOIN fb.customer c ON c.id = o.customer_id WHERE c.name IN ('034', '043') AND o.id IN (1, 2, -3) AND o.total IN (1.5) AND o.customer_id NOT IN (1) AND c.city IN (SELECT 1)`)
+	if in := gi["fb.customer"]; len(in) != 1 || in[0].Op != "IN" || len(in[0].Args) != 2 || in[0].Args[0] != "034" || in[0].Args[1] != "043" {
+		t.Errorf("IN text: %+v", in)
+	}
+	if in := gi["maria.orders"]; len(in) != 1 || in[0].Op != "IN" || in[0].Args[2] != int64(-3) {
+		t.Errorf("IN numbers: %+v", in)
+	}
 	// RIGHT JOIN: the table after it is not nullable; LEFT side of WITH queries.
 	if g := pushFor(t, `SELECT * FROM maria.orders o RIGHT JOIN fb.customer c ON c.id = o.customer_id WHERE c.id = 1`); len(g["fb.customer"]) != 1 {
 		t.Errorf("RIGHT JOIN's right table: %+v", g)

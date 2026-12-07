@@ -1085,7 +1085,8 @@ than 15 digits).
 
 - **Filters at the source.** A condition like `o.order_date >= '2026-01-01'` or
   `c.id = 7` in the WHERE is also sent to that table's database, so fewer rows are read
-  (shown under the query). Only conditions that can't drop a row are sent: never under an
+  (shown under the query). So is a list: `o.coded_tag IN ('034', '043')` (text values on
+  a text column, whole numbers on a number column, up to 500 values). Only conditions that can't drop a row are sent: never under an
   `OR`, on the optional side of an outer join, on text ranges, or to Access, Athena,
   BigQuery and Informix; numbers and dates get a margin. The condition always runs on the
   copy too.
@@ -1094,7 +1095,9 @@ than 15 digits).
   get a result built from part of a table.
 - **Progress and Cancel**: while a query runs, the page is dimmed and a card in the middle
   of the screen says what is happening (reading the rows, *n of m tables read*, the rows so far,
-  then running the query on the copies), with a bar, the time since it started and a big
+  the table being read and whether only some of its rows are read, *only the rows where …*,
+  or the whole table; a database that hasn't sent a row after 10 seconds is said to be still
+  searching; then running the query on the copies), with a bar, the time since it started and a big
   **Cancel**; the rows read per table are listed above it. *Cancel* (there or ■ beside ▶)
   stops the reads and deletes the copies. When the query has run, a last line says how
   many rows it returned (counted up to 10 million), also when the grid shows fewer.

@@ -602,6 +602,13 @@ func (run *projectRun) stage(ctx context.Context, db *sql.DB, j stageJob, limits
 			case "BETWEEN":
 				q += col + " BETWEEN " + placeholderFor(engine, len(args)+1) + " AND " + placeholderFor(engine, len(args)+2)
 				args = append(args, c.Args...)
+			case "IN":
+				ph := make([]string, len(c.Args))
+				for k := range c.Args {
+					ph[k] = placeholderFor(engine, len(args)+k+1)
+				}
+				q += col + " IN (" + strings.Join(ph, ", ") + ")"
+				args = append(args, c.Args...)
 			default:
 				q += col + " " + c.Op + " " + placeholderFor(engine, len(args)+1)
 				args = append(args, c.Args...)
@@ -621,6 +628,7 @@ func (run *projectRun) stage(ctx context.Context, db *sql.DB, j stageJob, limits
 	}
 	maxBytes := limits.MaxMB << 20
 	var n int64
+	shown := time.Now() // the rows read so far are shown every 250 ms (and every 500 rows)
 	err = streamRowsArgs(ctx, engine, j.ss.db, q, args, func(names, _ []string) error {
 		if backendOf(j.ss.db) != nil {
 			srcIdx = make([]int, len(cols))
@@ -668,7 +676,8 @@ func (run *projectRun) stage(ctx context.Context, db *sql.DB, j stageJob, limits
 		if _, err := stmt.ExecContext(ctx, vals...); err != nil {
 			return false, err
 		}
-		if n%500 == 0 {
+		if n%500 == 0 || time.Since(shown) > 250*time.Millisecond {
+			shown = time.Now()
 			run.mu.Lock()
 			j.rt.Rows = n
 			run.mu.Unlock()

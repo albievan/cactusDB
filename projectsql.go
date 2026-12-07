@@ -310,10 +310,13 @@ func (pq *projectQuery) needed(pt *projectTable, all []string) []string {
 // condition also stays in the query that runs on the staged copy.
 type pushCond struct {
 	Col  string // the source column
-	Op   string // =, <, <=, >, >=, IS NULL, IS NOT NULL, BETWEEN
-	Args []any  // 0, 1 or 2 values
+	Op   string // =, <, <=, >, >=, IS NULL, IS NOT NULL, BETWEEN, IN
+	Args []any  // 0, 1 or 2 values (IN: the list)
 	Text string // as written, for the log and the page
 }
+
+// maxPushIn: a longer IN list isn't sent to the source (it is still applied).
+const maxPushIn = 500
 
 var isoDateRe = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?$`)
 
@@ -458,7 +461,7 @@ func condText(c []ptok) string {
 			parts = append(parts, t.text)
 		}
 	}
-	return strings.ReplaceAll(strings.Join(parts, " "), " . ", ".")
+	return strings.NewReplacer(" . ", ".", "( ", "(", " )", ")", " ,", ",").Replace(strings.Join(parts, " "))
 }
 
 // splitAnd splits the conditions at the top-level ANDs (not BETWEEN's AND).
@@ -527,6 +530,27 @@ func parseCond(c []ptok) (alias, col string, rc rawCond, ok bool) {
 			return a, cl, rawCond{"IS NULL", nil}, true
 		case len(rest) == 3 && rest[0].is("IS") && rest[1].is("NOT") && rest[2].is("NULL"):
 			return a, cl, rawCond{"IS NOT NULL", nil}, true
+		case len(rest) >= 3 && rest[0].is("IN") && rest[1].kind == 'p' && rest[1].text == "(" && rest[len(rest)-1].kind == 'p' && rest[len(rest)-1].text == ")":
+			// IN ('034', '043'): a list of literals only (no subquery, no expression).
+			var vals []ptok
+			items := rest[2 : len(rest)-1]
+			for len(items) > 0 {
+				v, n, okl := lit(items)
+				if !okl {
+					return
+				}
+				vals = append(vals, v)
+				items = items[n:]
+				if len(items) > 0 {
+					if items[0].kind != 'p' || items[0].text != "," || len(items) == 1 {
+						return
+					}
+					items = items[1:]
+				}
+			}
+			if len(vals) > 0 && len(vals) <= maxPushIn {
+				return a, cl, rawCond{"IN", vals}, true
+			}
 		case len(rest) >= 4 && rest[0].is("BETWEEN"):
 			if v1, n1, ok1 := lit(rest[1:]); ok1 && 1+n1 < len(rest) && rest[1+n1].is("AND") {
 				if v2, n2, ok2 := lit(rest[2+n1:]); ok2 && 2+n1+n2 == len(rest) {
@@ -557,6 +581,26 @@ func isTextKind(k string) bool { return k == kChar || k == kVarchar || k == kTex
 func typedCond(rc rawCond, col, kind string, textDates bool) (pushCond, bool) {
 	if rc.op == "IS NULL" || rc.op == "IS NOT NULL" {
 		return pushCond{Col: col, Op: rc.op}, true
+	}
+	if rc.op == "IN" {
+		// Like = for each value: text values on a text column, whole numbers on a
+		// number column; the staged copy still checks the IN itself.
+		pc := pushCond{Col: col, Op: "IN"}
+		for _, v := range rc.vals {
+			switch {
+			case isTextKind(kind) && v.kind == 's':
+				pc.Args = append(pc.Args, v.text)
+			case isNumericKind(kind) && v.kind == 'n':
+				i, err := strconv.ParseInt(v.text, 10, 64)
+				if err != nil {
+					return pushCond{}, false
+				}
+				pc.Args = append(pc.Args, i)
+			default:
+				return pushCond{}, false
+			}
+		}
+		return pc, true
 	}
 	switch {
 	case isNumericKind(kind):
