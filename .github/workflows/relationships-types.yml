@@ -53,7 +53,7 @@ jobs:
           SQL
       - name: cactusdb
         run: |
-          go build -o "$RUNNER_TEMP/cactusdb" .
+          go build -o "$RUNNER_TEMP/cactusdb" ./cmd/cactusdb
           cd "$RUNNER_TEMP" && nohup ./cactusdb --host 127.0.0.1 --port 18093 --conn-db "$RUNNER_TEMP/t.conn.db" > cactusdb.log 2>&1 &
           sleep 3
       - name: Column types in the browser

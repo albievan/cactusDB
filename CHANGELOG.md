@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.62.57 — 2026-12-09
+
+- Source layout: the Go code no longer sits in the repository's top folder.
+  - `cmd/cactusdb/`: the command (`go build ./cmd/cactusdb`).
+  - `internal/app/`: the application.
+  - `internal/logrotate/`, `internal/release/`, `internal/termlog/`: daily log files,
+    release signing, and the non-blocking terminal log, as packages of their own.
+  - `web/embed.go`: builds the page into the binary.
+- `scripts/build.sh`, the CI workflows and `deploy/` build `./cmd/cactusdb`; the deploy
+  scripts read the version from `VERSION`. Nothing changes for running or installed
+  cactusdbs: the release files, `VERSION`, `setup.sh` and `setup.ps1` keep their names
+  and places.
+
 ## 1.62.56 — 2026-12-09
 
 - Advanced query builder: opening or saving a query loads only its list of versions

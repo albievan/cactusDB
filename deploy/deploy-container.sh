@@ -14,7 +14,7 @@
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-REPO_DIR=$(cd "$SCRIPT_DIR/.." && pwd) # the repository: main.go, release/ and the Go code
+REPO_DIR=$(cd "$SCRIPT_DIR/.." && pwd) # the repository: VERSION, release/ and the Go code
 APP=/opt/cactusdb # where the image keeps the program, conn/ and export/
 
 # Defaults; each can also be set in the environment (e.g. CACTUSDB_PORT=8087).
@@ -201,10 +201,10 @@ mkdir -p "$ROOT/conn" "$ROOT/export"
 chmod 1777 "$ROOT/conn" "$ROOT/export" # sticky: whoever runs it can write, not remove others' files
 if [[ $FROM_SOURCE == yes ]]; then
   command -v go >/dev/null 2>&1 || die "--from-source needs Go installed"
-  VERSION=$(sed -n 's/^var version = "\(.*\)"/\1/p' "$REPO_DIR/main.go")
+  VERSION=$(tr -d '[:space:]' < "$REPO_DIR/VERSION")
   echo "Compiling cactusdb $VERSION for linux/${ARCH}…"
   (cd "$REPO_DIR" && CGO_ENABLED=0 GOOS=linux GOARCH=$ARCH go build -trimpath \
-    -ldflags "-s -w -X main.version=$VERSION" -o "$ROOT/cactusdb" .)
+    -ldflags "-s -w -X github.com/albievan/cactusDB/internal/app.version=$VERSION" -o "$ROOT/cactusdb" ./cmd/cactusdb)
 else
   BIN=$REPO_DIR/release/cactusdb-linux-$ARCH
   [[ -f $BIN ]] || die "$BIN not found: run scripts/build.sh first, or use --from-source"

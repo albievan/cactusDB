@@ -304,7 +304,7 @@ The diagram and the SQL are two views of the same query and stay in step.
 
 ## 7. How to work
 
-1. **Read first**: `main.go` (sessions, `handleQuery`), `store.go`, `lock.go`,
+1. **Read first** (in `internal/app/`): `main.go` (sessions, `handleQuery`), `store.go`, `lock.go`,
    `queries.go`, `readonly.go`, `relations.go`, `migrate_schema.go`, and the query
    editor and `qdDraw` code in `web/index.html`.
 2. **Write a plan and stop for my approval** before coding. It must cover: the new

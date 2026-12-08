@@ -79,4 +79,4 @@ jobs:
       - name: Cross-database join and the read-only guarantee
         env:
           CACTUSDB_IT: "1"
-        run: go test -count=1 -v -run 'TestProjectCrossDatabase' .
+        run: go test -count=1 -v -run 'TestProjectCrossDatabase' ./internal/app

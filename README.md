@@ -2315,10 +2315,10 @@ fbclient.dll, libpq, Oracle Instant Client, ODBC drivers, cloud SDKs, …) needs
 cactusdb is written in Go and uses pure-Go drivers, so no CGO or C compiler is needed.
 
 ```sh
-go build -o cactusdb .   # build for this computer
-scripts/build.sh               # build all six binaries into release/, as the version in VERSION
-scripts/release.sh             # publish them as the GitHub release v<VERSION> (before pushing main)
-go test ./...            # unit tests
+go build -o cactusdb ./cmd/cactusdb   # build for this computer
+scripts/build.sh                     # build all six binaries into release/, as the version in VERSION
+scripts/release.sh                   # publish them as the GitHub release v<VERSION> (before pushing main)
+go test ./...                        # unit tests
 ```
 
 Builds are **reproducible**: `scripts/build.sh` leaves the git state out of the binaries
@@ -2327,7 +2327,7 @@ verifies it when another version is installed), so building a release's tag agai
 files of its `SHA256SUMS` byte for byte, which lets anyone check that a release was built from
 its source.
 
-`integration_test.go` checks the database-level read-only protection against real
+`internal/app/integration_test.go` checks the database-level read-only protection against real
 servers. Start test databases and set `CACTUSDB_IT=1`:
 
 ```sh
@@ -2340,8 +2340,8 @@ docker run -d --rm --name cdb-mssql --platform linux/amd64 -e ACCEPT_EULA=Y -e '
 CACTUSDB_IT=1 go test ./...
 ```
 
-`engines_test.go` checks the other database types against stand-in servers (Cosmos DB,
-Couchbase, BigQuery, Athena, Weaviate) and AWS's signature test case. `access_probe_test.go`
+`internal/app/engines_test.go` checks the other database types against stand-in servers (Cosmos DB,
+Couchbase, BigQuery, Athena, Weaviate) and AWS's signature test case. `internal/app/access_probe_test.go`
 reads every table of the Access files in a folder:
 
 ```sh
@@ -2352,13 +2352,20 @@ CACTUSDB_ACCESS_DIR=~/mdbtestdata/data go test -run TestAccessFiles ./...
 
 | Folder | What is there |
 |--------|---------------|
-| (top) | The Go code: one package (`main`), so all its files share one folder, each with its `_test.go`; `go.mod`. Also the files installed cactusdbs read from GitHub by name, which stay here: `VERSION`, `setup.sh`, `setup.ps1`; and `README.md`, `CHANGELOG.md`, `LICENSE` |
-| `web/` | The page (`index.html`, built into the binary) and the libraries it uses (`vendor/`) |
+| (top) | `go.mod`, and the files installed cactusdbs and the install commands read from GitHub by name, which must stay here: `VERSION`, `setup.sh`, `setup.ps1`; and `README.md`, `CHANGELOG.md`, `LICENSE` |
+| `cmd/cactusdb/` | The command: `main.go` only starts `internal/app`. Build with `go build ./cmd/cactusdb` |
+| `internal/app/` | The application (package `app`): web server, API, database types, exports, projects, …, each file with its `_test.go`. The version is `version` in `internal/app/main.go` (and `VERSION`) |
+| `internal/logrotate/` | The log and crash log, one file per day, kept 30 days |
+| `internal/release/` | Signing releases (`release-keygen`, `release-pubkey`, `release-sign`) and checking an update's signature; the public key is set with `-ldflags -X …/internal/release.Key` |
+| `internal/termlog/` | Writing log lines to the terminal without ever blocking |
+| `web/` | The page (`index.html`), the sign-in page (`login.html`) and the libraries they use (`vendor/`); `embed.go` builds them into the binary |
 | `release/` | `SHA256SUMS` and its signature (committed; read by installed cactusdbs), and the built binaries (not committed) |
 | `scripts/` | `build.sh` (build and sign the six binaries) and `release.sh` (publish them) |
 | `deploy/` | `deploy.sh`, `deploy-container.sh`, the `Dockerfile` and `.env.example` |
 | `docs/` | The Projects plan and requirements, and what Google Analytics receives |
 | `.github/` | CI: the workflows and the scripts they run (`.github/ci/`) |
+
+The application's files, in `internal/app/` unless another folder is given:
 
 | File | Contents |
 |------|----------|

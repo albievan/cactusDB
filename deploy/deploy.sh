@@ -16,7 +16,7 @@
 set -euo pipefail
 
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
-REPO_DIR=$(cd "$SCRIPT_DIR/.." && pwd) # the repository: main.go, release/ and the Go code
+REPO_DIR=$(cd "$SCRIPT_DIR/.." && pwd) # the repository: VERSION, release/ and the Go code
 APP=/opt/cactusdb # where the image keeps the program, conn/ and export/
 
 usage() {
@@ -217,7 +217,7 @@ TARGET=${TARGET:-dd}
 case $TARGET in dd|ce|k3s|k8s) ;; docker) TARGET="dd" ;; docker-ce) TARGET=ce ;; *) die "--docker must be dd, ce, k3s or k8s, not $TARGET" ;; esac
 case $CE_INSTALL_DOCKER in yes|no) ;; *) die "CE_INSTALL_DOCKER must be yes or no" ;; esac
 
-VERSION=$(sed -n 's/^var version = "\(.*\)"/\1/p' "$REPO_DIR/main.go" 2>/dev/null || true)
+VERSION=$(tr -d '[:space:]' 2>/dev/null < "$REPO_DIR/VERSION" || true)
 VERSION=${VERSION:-latest}
 
 # ---- building the image ---------------------------------------------------
@@ -237,7 +237,7 @@ build_image() {
       command -v go >/dev/null 2>&1 || die "--from-source needs Go installed"
       say "Compiling cactusdb $VERSION for linux/${arch}…"
       (cd "$REPO_DIR" && CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
-        -ldflags "-s -w -X main.version=$VERSION" -o "$root/cactusdb" .)
+        -ldflags "-s -w -X github.com/albievan/cactusDB/internal/app.version=$VERSION" -o "$root/cactusdb" ./cmd/cactusdb)
     else
       local bin=$REPO_DIR/release/cactusdb-linux-$arch
       [[ -f $bin ]] || die "$bin not found: run scripts/build.sh first, or use --from-source"

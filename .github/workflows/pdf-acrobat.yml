@@ -19,7 +19,7 @@ jobs:
       - name: cactusdb and a test database
         shell: pwsh
         run: |
-          go build -o "$env:RUNNER_TEMP\cactusdb.exe" .
+          go build -o "$env:RUNNER_TEMP\cactusdb.exe" ./cmd/cactusdb
           python -c "import sqlite3,os; c=sqlite3.connect(os.path.join(os.environ['RUNNER_TEMP'],'shop.db')); c.executescript('''CREATE TABLE customers (id INTEGER PRIMARY KEY, name VARCHAR(100) NOT NULL, credit NUMERIC(12,2), created DATETIME); CREATE TABLE orders (id INTEGER PRIMARY KEY, customer_id INTEGER NOT NULL REFERENCES customers(id), total DECIMAL(10,3), note TEXT); CREATE TABLE lines (id INTEGER PRIMARY KEY, order_id INTEGER REFERENCES orders(id), qty INTEGER, price REAL);'''); c.close()"
           Start-Process -FilePath "$env:RUNNER_TEMP\cactusdb.exe" -ArgumentList "--host","127.0.0.1","--port","18093","--conn-db","$env:RUNNER_TEMP\t.conn.db" -WorkingDirectory $env:RUNNER_TEMP
           Start-Sleep 5

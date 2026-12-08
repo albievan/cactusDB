@@ -19,7 +19,7 @@ export GOTOOLCHAIN=${GOTOOLCHAIN:-go1.26.0}
 KEY=${CACTUSDB_RELEASE_KEY:-$HOME/.config/cactusdb/release-ed25519.key}
 helper=$(mktemp -d)
 trap 'rm -rf "$helper"' EXIT
-go build -o "$helper/cactusdb" .
+go build -o "$helper/cactusdb" ./cmd/cactusdb
 if [ ! -f "$KEY" ]; then
   echo "creating the release key $KEY (back it up)"
   "$helper/cactusdb" release-keygen "$KEY"
@@ -31,7 +31,7 @@ for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 wi
   out=release/cactusdb-$os-$arch
   [ "$os" = windows ] && out=$out.exe
   echo "building $out"
-  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$VERSION -X main.releaseKey=$PUB" -o "$out" .
+  CGO_ENABLED=0 GOOS=$os GOARCH=$arch go build -trimpath -buildvcs=false -ldflags "-s -w -X github.com/albievan/cactusDB/internal/app.version=$VERSION -X github.com/albievan/cactusDB/internal/release.Key=$PUB" -o "$out" ./cmd/cactusdb
 done
 # Checksums: an upgrade from the web UI checks the downloaded binary with them.
 cd release
