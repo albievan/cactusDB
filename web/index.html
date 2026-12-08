@@ -7850,12 +7850,18 @@ async function prjQVersions(id) {
     $("prjQVers").hidden = vs.length < 2;
   } catch (e) { /* no versions shown */ }
 }
-$("prjQVers").addEventListener("change", () => {
-  const v = (prj.versions || []).find((x) => x.version === +$("prjQVers").value);
-  if (!v) return;
+$("prjQVers").addEventListener("change", async () => {
+  const id = prj.qid, n = +$("prjQVers").value;
+  const meta = (prj.versions || []).find((x) => x.version === n);
+  if (!meta) return;
+  // The version's SQL is fetched when it is picked (the list has only the menu's text).
+  let v;
+  try { v = (await api("GET", `/api/project/queries/${id}/versions?` + new URLSearchParams({ project: prj.open.project, version: n }))).version; }
+  catch (e) { toast(e.message, true); return; }
+  if (prj.qid !== id) return;
   prjQMeta(v.name, v.description);
   pqReset(v.sql, v.layout); prjSetExport(); prjMark();
-  if (v !== prj.versions[0]) toast(`Version ${v.version} is in the editor: Save to make it the current version`);
+  if (meta !== prj.versions[0]) toast(`Version ${v.version} is in the editor: Save to make it the current version`);
 });
 async function prjQSave(asNew) {
   pqFlush();

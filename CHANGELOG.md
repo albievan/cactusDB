@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.62.56 — 2026-12-09
+
+- Advanced query builder: opening or saving a query loads only its list of versions
+  (number, date, name, description) for the version menu; a version's SQL is fetched when
+  it is picked. Before, every version's full SQL came with each open and save.
+- Why: on 10.66.1.136's network, the connection from the browser to cactusdb's port was
+  cut for about 5 minutes right after such an answer (query 590's eight versions, written
+  with `char(10)`), so the next Run never reached cactusdb, which kept running; port 22 of
+  the same server stayed reachable meanwhile.
+
 ## 1.62.55 — 2026-12-08
 
 - Advanced query builder: while a query runs, the progress the page asks for every 300 ms

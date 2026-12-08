@@ -245,7 +245,25 @@ func (s *server) handleProjectQueryVersions(w http.ResponseWriter, r *http.Reque
 		writeErr(w, 500, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"versions": vs})
+	// The list is only what the version menu shows; a version's SQL and layout
+	// come with ?version=N, when it is picked. Sending every version's SQL each
+	// time a query opens added nothing but traffic (and SQL in the answer).
+	if v := r.URL.Query().Get("version"); v != "" {
+		n, _ := strconv.Atoi(v)
+		for _, x := range vs {
+			if x.Version == n {
+				writeJSON(w, 200, map[string]any{"version": x})
+				return
+			}
+		}
+		writeErr(w, 404, fmt.Errorf("version %s not found", v))
+		return
+	}
+	list := make([]map[string]any, len(vs))
+	for i, x := range vs {
+		list[i] = map[string]any{"version": x.Version, "saved": x.Saved, "name": x.Name, "description": x.Description}
+	}
+	writeJSON(w, 200, map[string]any{"versions": list})
 }
 
 func (s *server) handleDeleteProjectQuery(w http.ResponseWriter, r *http.Request) {
