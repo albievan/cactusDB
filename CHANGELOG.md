@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.62.55 — 2026-12-08
+
+- Advanced query builder: while a query runs, the progress the page asks for every 300 ms
+  no longer repeats the query's SQL (the page has it); nor does the result.
+- Concatenate: a new line or tab between the parts is written in the SQL as itself, in
+  quotes (`'` new line `'`), instead of `char(10)` / `char(9)`. SQL written by 1.62.50–1.62.54
+  is still read; CONCAT (n) → OK writes it the new way.
+- Why: on one network, a firewall that inspects traffic cut the browser off from cactusdb
+  for 5 minutes each time an answer carried SQL full of `char(10)` (a query's versions, a
+  run's progress): the run seemed stuck and Cancel seemed not to work, though cactusdb had
+  answered. If it still happens, ask the network's administrator to allow cactusdb's
+  traffic.
+
 ## 1.62.54 — 2026-12-07
 
 - Advanced query builder, speed: a filter with a whole number on a text column

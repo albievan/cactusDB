@@ -111,7 +111,9 @@ func (r *projectRun) snapshot() map[string]any {
 	for i, t := range r.tables {
 		tables[i] = *t
 	}
-	out := map[string]any{"state": r.state, "sql": r.sql, "tables": tables, "elapsedMs": r.elapsed.Milliseconds()}
+	// The query itself isn't sent back: the page has it, and a poll every 300 ms
+	// repeating it would only add traffic (and SQL in every answer).
+	out := map[string]any{"state": r.state, "tables": tables, "elapsedMs": r.elapsed.Milliseconds()}
 	if r.state == "loading" || r.state == "querying" {
 		out["elapsedMs"] = time.Since(r.started).Milliseconds()
 	}
@@ -543,7 +545,7 @@ func (run *projectRun) execute(ctx context.Context, jobs []stageJob, limits proj
 		return
 	}
 	run.state = "done"
-	run.result = map[string]any{"sql": q, "columns": cols, "rows": rows, "total": total, "totalMore": more, "truncated": total > len(rows), "limit": limit,
+	run.result = map[string]any{"columns": cols, "rows": rows, "total": total, "totalMore": more, "truncated": total > len(rows), "limit": limit,
 		"elapsedMs": time.Since(start).Milliseconds()}
 }
 

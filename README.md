@@ -1222,7 +1222,7 @@ per line). Each is as tall as you drag its bottom-right corner.
   one off), and each part a **separator in front** of it of its own; a part without one
   gets the **default separator** (a space, `, `, ` - `…, or a special character from the
   *Special…* list: a new line, an empty line, a tab). The form shows the SQL:
-  `cdb_join(o.tag, ' - ', cdb_camel(TRIM(o.name)), char(10), 'end') AS "Tag and name"`.
+  `cdb_join(o.tag, ' - ', cdb_camel(TRIM(o.name)), ', ', 'end') AS "Tag and name"`.
   A part's own separator can also be picked from its *Special…* list (new line, tab,
   comma…), where *the default separator* empties it again.
   A column without a value (NULL or empty) is left out together with the separator in
@@ -1231,8 +1231,9 @@ per line). Each is as tall as you drag its bottom-right corner.
   parts. A concatenation written by an earlier version (`IFNULL(a, '') || ', ' || …` or
   `substr(…)`) opens in the form too; OK writes it the new way.
   In the form's text and separators, `\n` is a new line, `\t` a tab (`\\` a backslash);
-  in the SQL they are `char(10)` and `char(9)`, and the grid shows a value's new lines as
-  lines.
+  in the SQL they are the characters themselves in quotes (a separator `'` + new line +
+  `'`), and the grid shows a value's new lines as lines. SQL written by 1.62.50–1.62.54
+  with `char(10)` still opens in the form; OK writes it the new way.
   Type values plainly (`Ann`, `%ES`, `2026-01-01`): text is quoted for you; numbers,
   `NULL`, a column (`c.id`) and a function call (`lower(trim('aaa   '))`) stay as they are.
   A value typed without an operator gets one: `LIKE` when it holds `%`, `=` otherwise. An

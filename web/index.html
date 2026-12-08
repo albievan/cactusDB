@@ -5572,16 +5572,14 @@ function pqSampleValues(f) {
 // separator goes between the parts.
 const pqSqlText = (v) => "'" + String(v).replace(/'/g, "''") + "'";
 // Special characters in the form's text: \n a new line, \t a tab, \r a carriage
-// return, \\ a backslash. In the SQL they are char(10), char(9), char(13).
+// return, \\ a backslash. In the SQL they are the characters themselves, in quotes.
 const PQ_ESC = { n: "\n", t: "\t", r: "\r", "\\": "\\" };
 const pqUnesc = (v) => String(v).replace(/\\([ntr\\])/g, (_, c) => PQ_ESC[c]);
 const pqEsc = (v) => String(v).replace(/\\/g, "\\\\").replace(/\n/g, "\\n").replace(/\t/g, "\\t").replace(/\r/g, "\\r");
-// pqConcatText is a piece of text as SQL: 'x', char(10), or ('x' || char(10)).
-function pqConcatText(v) {
-  const segs = [];
-  for (const m of String(v).matchAll(/[\n\t\r]|[^\n\t\r]+/g)) segs.push(/^[\n\t\r]$/.test(m[0]) ? `char(${m[0].charCodeAt(0)})` : pqSqlText(m[0]));
-  return segs.length === 1 ? segs[0] : "(" + segs.join(" || ") + ")";
-}
+// pqConcatText is a piece of text as SQL: a quoted string, a new line or tab
+// in it as it is (', ⏎'), the plain SQL for it. SQL written by 1.62.50–1.62.54
+// (char(10), ('x' || char(10))) is still read.
+const pqConcatText = (v) => pqSqlText(v);
 // pqConcatTextOf reads a piece written by pqConcatText: the text, or null.
 function pqConcatTextOf(x) {
   let m;
@@ -6222,7 +6220,7 @@ async function prjRun(limit) {
   prjProgress(st);
   if (st.state === "done") {
     const res = st.result;
-    prj.result = res; prj.sort = null; prj.shown = GRID_PAGE; pagers.prj.page = 0; prj.gopen = new Set(); prj.ran = res.sql;
+    prj.result = res; prj.sort = null; prj.shown = GRID_PAGE; pagers.prj.page = 0; prj.gopen = new Set(); prj.ran = sql.replace(/;+\s*$/, "").trim();
     const n = res.rows.length, tot = res.total ?? n;
     $("prjInfo").textContent = (tot > n ? `${n.toLocaleString()} of ${res.totalMore ? "more than " : ""}${tot.toLocaleString()} rows shown (limited to ${res.limit.toLocaleString()} – exports hold every row)` : `${n.toLocaleString()} row${n === 1 ? "" : "s"}`) +
       ` · ${res.columns.length} column${res.columns.length === 1 ? "" : "s"} · query ${res.elapsedMs} ms`;
