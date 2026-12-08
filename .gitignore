@@ -1,6 +1,6 @@
-cactusdb
-cactusdb.exe
-cdb
+/cactusdb
+/cactusdb.exe
+/cdb
 export/
 *.conn.db
 *.key
