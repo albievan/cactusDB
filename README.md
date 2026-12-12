@@ -35,7 +35,7 @@ cactusdb --port 8080 --web yes
 then open **http://localhost:8080** in your browser, or **http://<this computer's IP address>:8080**
 from any other computer on your network. Or export without the browser:
 ```sh
-cactusdb --dbtype mariadb --host 127.0.0.1 --dbport 3306 --user root --dbname optima --dbtable all --exportas excel
+cactusdb --dbtype mariadb --host 127.0.0.1 --dbport 3306 --user root --dbname testdba --dbtable all --exportas excel
 ```
 
 ---
@@ -633,14 +633,14 @@ export status. Disconnecting stops an export that is still running.
 <a id="where-exports-go"></a>
 **Where exports go.** Every connection gets its own folder in the export folder, named after
 the connection. Inside it, each kind of file has a subfolder. For a connection called
-`optimo-prod`:
+`testdbo-prod`:
 ```
-export/optimo-prod/json/     export/optimo-prod/csv/     export/optimo-prod/xlsx/
-export/optimo-prod/xml/      export/optimo-prod/sql/     (DDL)
-export/optimo-prod/backup/   (backups)
+export/testdbo-prod/json/     export/testdbo-prod/csv/     export/testdbo-prod/xlsx/
+export/testdbo-prod/xml/      export/testdbo-prod/sql/     (DDL)
+export/testdbo-prod/backup/   (backups)
 ```
 - **Saved or named connections** use that name. Characters a folder name can't hold become
-  `_`, so `Optima (EU)` becomes `Optima _EU`.
+  `_`, so `testdba (EU)` becomes `testdba _EU`.
 - **Unnamed connections** use `<host>-<database>`, or the database file's name for SQLite.
 - **The command line** uses the name the connection is saved under, `cli-<host>`.
 - **Older exports** made before version 1.13 stay where they are, directly in
@@ -1675,7 +1675,7 @@ Give cactusdb the database details and the table, and it exports straight to a f
 exits. No web server is started, and nothing is saved to `cactus.conn.db`.
 
 ```sh
-cactusdb --dbtype mariadb --host 127.0.0.1 --dbport 3306 --user root --dbname optima \
+cactusdb --dbtype mariadb --host 127.0.0.1 --dbport 3306 --user root --dbname testdba \
          --dbtable orders --exportas excel --exportto ./export
 ```
 ```
@@ -1748,7 +1748,7 @@ cactusdb --dbtype postgres --host db.local --user report --dbname shop --showtab
 cactusdb --dbtype firebird --host fbserver --user SYSDBA --dbname /data/shop.fdb --showtable CUSTOMER
 
 # three tables as CSV, one file each
-cactusdb --dbtype mariadb --host 127.0.0.1 --user root --dbname optima --dbtable table1,table3,table88
+cactusdb --dbtype mariadb --host 127.0.0.1 --user root --dbname testdba --dbtable table1,table3,table88
 
 # the DDL of the whole database, ready to run in isql
 cactusdb --dbtype firebird --host fbserver --user SYSDBA --dbname /data/shop.fdb --exportddl all
@@ -1833,7 +1833,7 @@ opened…), you get the error straight away. The process id is also written to
 The log looks like this:
 ```
 2026/10/26 17:26:30 started in the background, process id 70769, listening on 0.0.0.0:8087
-2026/10/26 17:26:30 127.0.0.1 connect mariadb: root@127.0.0.1:3306/optima as "cli-127.0.0.1", session f1fc0d2d
+2026/10/26 17:26:30 127.0.0.1 connect mariadb: root@127.0.0.1:3306/testdba as "cli-127.0.0.1", session f1fc0d2d
 2026/10/26 17:26:30 127.0.0.1 [cli-127.0.0.1] open table orders
 2026/10/26 17:26:30 127.0.0.1 [cli-127.0.0.1] 1000 row(s) (more not shown) in 41ms
 2026/10/26 17:26:31 127.0.0.1 [cli-127.0.0.1] query: delete from orders
@@ -2013,7 +2013,7 @@ cactusdb/
 └── export/              your exported files, one folder per connection
     ├── projects/        the advanced query builder's exports, a folder per project:
     │   └── Sales 2026/xlsx/orders_20261116-120000.xlsx   (and csv/, json/, xml/)
-    └── optimo-prod/     named after the connection
+    └── testdbo-prod/     named after the connection
         ├── backup/      database backups (.zip)
         ├── csv/
         ├── json/
