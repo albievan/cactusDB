@@ -35,7 +35,7 @@ cactusdb --port 8080 --web yes
 then open **http://localhost:8080** in your browser, or **http://<this computer's IP address>:8080**
 from any other computer on your network. Or export without the browser:
 ```sh
-cactusdb --dbtype mariadb --host 10.66.1.136 --dbport 3306 --user root --dbname optima --dbtable all --exportas excel
+cactusdb --dbtype mariadb --host 127.0.0.1 --dbport 3306 --user root --dbname optima --dbtable all --exportas excel
 ```
 
 ---
@@ -892,7 +892,7 @@ a mail client's account setup:
   Gmail or Microsoft 365 is known not to send as that address.
 - **Use this server for all e-mail**: nothing is sent until it is ticked.
 - **Address in e-mailed links**: how the people cactusdb e-mails reach it, e.g.
-  `http://10.66.1.136:8087`; the links start with it. It is filled in with the address you
+  `http://127.0.0.1:8087`; the links start with it. It is filled in with the address you
   opened cactusdb at. cactusdb never takes it from a request, which anyone can fake to make a
   reset link point elsewhere.
 - **Send test e-mail** (after saving) sends a test message through the saved settings and
@@ -1675,13 +1675,13 @@ Give cactusdb the database details and the table, and it exports straight to a f
 exits. No web server is started, and nothing is saved to `cactus.conn.db`.
 
 ```sh
-cactusdb --dbtype mariadb --host 10.66.1.136 --dbport 3306 --user root --dbname optima \
+cactusdb --dbtype mariadb --host 127.0.0.1 --dbport 3306 --user root --dbname optima \
          --dbtable orders --exportas excel --exportto ./export
 ```
 ```
-Password for root@10.66.1.136:3306:
-Exporting 1 table(s) as xlsx to /home/me/cactusdb/export/cli-10.66.1.136/xlsx
-  orders                             15234 rows  /home/me/cactusdb/export/cli-10.66.1.136/xlsx/orders_20261026-141502.xlsx
+Password for root@127.0.0.1:3306:
+Exporting 1 table(s) as xlsx to /home/me/cactusdb/export/cli-127.0.0.1/xlsx
+  orders                             15234 rows  /home/me/cactusdb/export/cli-127.0.0.1/xlsx/orders_20261026-141502.xlsx
 ```
 
 The password is **asked for** and not shown while you type. For scripts, pass it with
@@ -1724,7 +1724,7 @@ When the output isn't a terminal (a cron job, or `> log.txt`), cactusdb prints o
 line per finished table instead.
 
 **The connection is saved** in `cactus.conn.db` once it works, named `cli-<host>` (for
-SQLite `cli-<file name>`), e.g. `cli-10.66.1.136`, with the password encrypted like any
+SQLite `cli-<file name>`), e.g. `cli-127.0.0.1`, with the password encrypted like any
 other saved connection. Open the web UI and it's in *Saved connections*, ready to click.
 A later export to the same host replaces it. Use `--saveconn no` to not save it, and
 `--conn-db`/`--key-file` to use another connection file.
@@ -1748,7 +1748,7 @@ cactusdb --dbtype postgres --host db.local --user report --dbname shop --showtab
 cactusdb --dbtype firebird --host fbserver --user SYSDBA --dbname /data/shop.fdb --showtable CUSTOMER
 
 # three tables as CSV, one file each
-cactusdb --dbtype mariadb --host 10.66.1.136 --user root --dbname optima --dbtable table1,table3,table88
+cactusdb --dbtype mariadb --host 127.0.0.1 --user root --dbname optima --dbtable table1,table3,table88
 
 # the DDL of the whole database, ready to run in isql
 cactusdb --dbtype firebird --host fbserver --user SYSDBA --dbname /data/shop.fdb --exportddl all
@@ -1833,12 +1833,12 @@ opened…), you get the error straight away. The process id is also written to
 The log looks like this:
 ```
 2026/10/26 17:26:30 started in the background, process id 70769, listening on 0.0.0.0:8087
-2026/10/26 17:26:30 127.0.0.1 connect mariadb: root@10.66.1.136:3306/optima as "cli-10.66.1.136", session f1fc0d2d
-2026/10/26 17:26:30 127.0.0.1 [cli-10.66.1.136] open table orders
-2026/10/26 17:26:30 127.0.0.1 [cli-10.66.1.136] 1000 row(s) (more not shown) in 41ms
-2026/10/26 17:26:31 127.0.0.1 [cli-10.66.1.136] query: delete from orders
-2026/10/26 17:26:31 127.0.0.1 [cli-10.66.1.136] query FAILED: cactusdb is read-only: only SELECT queries are allowed …
-2026/10/26 17:26:35 127.0.0.1 [cli-10.66.1.136] export xlsx: 15234 row(s) to /home/me/cactusdb/export/cli-10.66.1.136/xlsx/orders_20261026-172635.xlsx
+2026/10/26 17:26:30 127.0.0.1 connect mariadb: root@127.0.0.1:3306/optima as "cli-127.0.0.1", session f1fc0d2d
+2026/10/26 17:26:30 127.0.0.1 [cli-127.0.0.1] open table orders
+2026/10/26 17:26:30 127.0.0.1 [cli-127.0.0.1] 1000 row(s) (more not shown) in 41ms
+2026/10/26 17:26:31 127.0.0.1 [cli-127.0.0.1] query: delete from orders
+2026/10/26 17:26:31 127.0.0.1 [cli-127.0.0.1] query FAILED: cactusdb is read-only: only SELECT queries are allowed …
+2026/10/26 17:26:35 127.0.0.1 [cli-127.0.0.1] export xlsx: 15234 row(s) to /home/me/cactusdb/export/cli-127.0.0.1/xlsx/orders_20261026-172635.xlsx
 ```
 
 | Environment variable | What it does |
@@ -2249,7 +2249,7 @@ downloaded again; after an upgrade the new page loads at once.
 | *No superuser password has been set* | Set one on the computer running cactusdb: `cactusdb --superuser set` (in a container: `docker exec -it cactusdb cactusdb --conn-db /opt/cactusdb/conn/cactus.conn.db --superuser set`). |
 | `--remotelogin`: *cactusdb couldn't e-mail your sign-in code* or *no e-mail server is set up* | The e-mail users need e-mail to sign in. Sign in as `admin` (it gets no code), open ☰ → **E-mail server**, set it up, tick *Use this server for all e-mail*, save and **Send test e-mail**. If the test fails, the message is the mail server's answer; the **Setup guide** lists the usual causes. |
 | `--remotelogin`: forgot `admin`'s password | On the server, with the same `--conn-db`: `cactusdb --resetadmin`. Then sign in with `admin` / `admin` and choose a new password. |
-| `--remotelogin`: the link in the e-mail doesn't open cactusdb | Set **Address in e-mailed links** under ☰ → E-mail server to the address the others use for cactusdb (e.g. `http://10.66.1.136:8087`), then **Send link** again under ☰ → Users. A link works for one hour, and once. |
+| `--remotelogin`: the link in the e-mail doesn't open cactusdb | Set **Address in e-mailed links** under ☰ → E-mail server to the address the others use for cactusdb (e.g. `http://127.0.0.1:8087`), then **Send link** again under ☰ → Users. A link works for one hour, and once. |
 | `cannot listen on 0.0.0.0:8080: …` | Another program uses that port. Pick another: `--port 8090`. |
 | Other computers can't open `http://<ip address>:<port>` | Check the address is one printed at startup and that cactusdb wasn't started with `--host 127.0.0.1`. Then allow the port in the firewall: on Windows accept the *Windows Defender Firewall* prompt on first start (or `netsh advfirewall firewall add rule name=cactusdb dir=in action=allow protocol=TCP localport=8080`); on macOS allow cactusdb under *System Settings › Network › Firewall*; on Linux e.g. `sudo ufw allow 8080/tcp` or `sudo firewall-cmd --add-port=8080/tcp`. |
 | `the background server stopped:` followed by log lines | The background copy couldn't start; the lines say why (often the port or the connection file). |
