@@ -38,6 +38,10 @@ from any other computer on your network. Or export without the browser:
 cactusdb --dbtype mariadb --host 127.0.0.1 --dbport 3306 --user root --dbname testdba --dbtable all --exportas excel
 ```
 
+**Running it in a container?** The [container guide](docs/CONTAINER.md) has step-by-step commands for
+**Docker Desktop, Docker CE, k3s and Kubernetes**, from Windows, macOS and Linux, and how to update each
+(a container doesn't update itself).
+
 ---
 
 ## 1. Download
@@ -318,6 +322,12 @@ The system the cactusdb you're using runs on is marked **this server**. Click th
 button next to a command, paste it in a terminal on that computer, in cactusdb's folder, and
 restart cactusdb. The check reads one small file from GitHub: [`VERSION`](VERSION). If the
 cactusdb server has no internet access, your browser reads it instead.
+
+**cactusdb in a container** (Docker, Docker CE, k3s, Kubernetes) can't install an update itself: it
+would be lost when the container is re-created. The dialog then says so instead of offering
+**Install**. Its **Container guide** button (on every server) opens [docs/CONTAINER.md](docs/CONTAINER.md),
+which has the update steps for each platform: rebuild and re-create on Docker, one restart on k3s and
+Kubernetes.
 
 **Updating a server by hand** (no internet on the server, versions before 1.61 whose
 Install button can't, or when you'd rather not run a script from the internet): download
@@ -1850,6 +1860,12 @@ The log looks like this:
 
 ### Deploying to Docker, k3s or Kubernetes — `deploy.sh`
 
+> **Step by step, without a copy of the repository:** [docs/CONTAINER.md](docs/CONTAINER.md) has the
+> commands for Docker Desktop, Docker CE, k3s and Kubernetes on Windows, macOS and Linux, from a
+> Dockerfile and a Kubernetes file that download the release themselves
+> ([`deploy/release.Dockerfile`](deploy/release.Dockerfile), [`deploy/kubernetes.yaml`](deploy/kubernetes.yaml)),
+> and how to update each. `deploy.sh` below does the same from a clone, with more settings.
+
 `deploy/deploy.sh` installs cactusdb as a container on **Docker** (Docker Desktop, Docker Engine or
 Podman), **Docker CE** on a Linux server (this one, or another one over SSH), **k3s** or any
 **Kubernetes** cluster, with all settings in an env file. It builds the image from the Linux
@@ -2361,8 +2377,8 @@ CACTUSDB_ACCESS_DIR=~/mdbtestdata/data go test -run TestAccessFiles ./...
 | `web/` | The page (`index.html`), the sign-in page (`login.html`) and the libraries they use (`vendor/`); `embed.go` builds them into the binary |
 | `release/` | `SHA256SUMS` and its signature (committed; read by installed cactusdbs), and the built binaries (not committed) |
 | `scripts/` | `build.sh` (build and sign the six binaries) and `release.sh` (publish them) |
-| `deploy/` | `deploy.sh`, `deploy-container.sh`, the `Dockerfile` and `.env.example` |
-| `docs/` | The Projects plan and requirements, and what Google Analytics receives |
+| `deploy/` | `deploy.sh`, `deploy-container.sh`, the `Dockerfile` and `.env.example`; `release.Dockerfile` and `kubernetes.yaml`, which download a release themselves (see the container guide) |
+| `docs/` | The [container guide](docs/CONTAINER.md) (Docker Desktop, Docker CE, k3s, Kubernetes: install and update), the Projects plan and requirements, and what Google Analytics receives |
 | `.github/` | CI: the workflows and the scripts they run (`.github/ci/`) |
 
 The application's files, in `internal/app/` unless another folder is given:

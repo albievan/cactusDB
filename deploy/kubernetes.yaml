@@ -1,0 +1,183 @@
+# cactusdb on k3s or Kubernetes, in one file: no image to build or push.
+# docs/CONTAINER.md has the steps for every system.
+#
+#   kubectl apply -f https://raw.githubusercontent.com/albievan/cactusDB/main/deploy/kubernetes.yaml
+#
+# The pod runs the plain alpine image. Before cactusdb starts, the init
+# container "download" fetches the Linux program for the node's processor
+# from the GitHub release named by CACTUSDB_VERSION (latest, or a version
+# such as 1.62.58) and checks it against the release's SHA256SUMS. The nodes
+# need to reach github.com.
+#
+# Updating:
+#   with latest:  kubectl -n cactusdb rollout restart deployment/cactusdb
+#   one version:  kubectl -n cactusdb set env deployment/cactusdb -c download CACTUSDB_VERSION=1.62.58
+#
+# The saved connections (cactus.conn.db, cactus.key) and the exports are on
+# two PersistentVolumeClaims and are kept by updates and restarts.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cactusdb
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cactusdb-conn
+  namespace: cactusdb
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: cactusdb-export
+  namespace: cactusdb
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 10Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cactusdb
+  namespace: cactusdb
+  labels:
+    app: cactusdb
+spec:
+  replicas: 1 # one writer for cactus.conn.db
+  strategy:
+    type: Recreate # the volumes are ReadWriteOnce: the old pod goes first
+  selector:
+    matchLabels:
+      app: cactusdb
+  template:
+    metadata:
+      labels:
+        app: cactusdb
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000 # makes the volumes writable for that user
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: download
+          image: alpine:3.20
+          env:
+            - name: CACTUSDB_VERSION
+              value: latest
+          command:
+            - /bin/sh
+            - -c
+            - |
+              set -eu
+              case "$(uname -m)" in
+                x86_64) arch=amd64 ;;
+                aarch64|arm64) arch=arm64 ;;
+                *) echo "cactusdb is released for amd64 and arm64, not $(uname -m)" >&2; exit 1 ;;
+              esac
+              base=https://github.com/albievan/cactusDB/releases
+              v=${CACTUSDB_VERSION#v}
+              if [ "$v" = latest ]; then url=$base/latest/download; else url=$base/download/v$v; fi
+              file=cactusdb-linux-$arch
+              cd /tmp
+              wget -q -O "$file" "$url/$file"
+              wget -q -O SHA256SUMS "$url/SHA256SUMS"
+              grep " $file\$" SHA256SUMS | sha256sum -c -
+              install -m 755 "$file" /opt/cactusdb/cactusdb
+              /opt/cactusdb/cactusdb --version
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: program
+              mountPath: /opt/cactusdb
+            - name: tmp
+              mountPath: /tmp
+      containers:
+        - name: cactusdb
+          image: alpine:3.20
+          workingDir: /opt/cactusdb
+          command:
+            - /opt/cactusdb/cactusdb
+            - --host=0.0.0.0
+            - --port=8080
+            - --conn-db=/opt/cactusdb/conn/cactus.conn.db
+            # - --remotelogin   # ask for a sign-in (users with e-mailed codes) first
+          env:
+            - name: CACTUSDB_CONTAINER # updates go through this file, not the web UI
+              value: "1"
+            - name: TZ # time zone for log times and export file names
+              value: UTC
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /api/info
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /api/info
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: program
+              mountPath: /opt/cactusdb
+            - name: conn
+              mountPath: /opt/cactusdb/conn
+            - name: export
+              mountPath: /opt/cactusdb/export
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: program # the downloaded program, fetched again at every start
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: conn
+          persistentVolumeClaim:
+            claimName: cactusdb-conn
+        - name: export
+          persistentVolumeClaim:
+            claimName: cactusdb-export
+---
+# http://<any node's address>:30080. Another port: change nodePort
+# (30000-32767), or use type: LoadBalancer (k3s has a built-in one).
+apiVersion: v1
+kind: Service
+metadata:
+  name: cactusdb
+  namespace: cactusdb
+spec:
+  type: NodePort
+  selector:
+    app: cactusdb
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      nodePort: 30080

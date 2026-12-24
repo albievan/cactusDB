@@ -78,3 +78,18 @@ func TestLatestVersion(t *testing.T) {
 		t.Fatalf("updateJSON with an error = %v", u)
 	}
 }
+
+// The update dialog links the container guide, and says when cactusdb runs in
+// a container (where it can't update itself).
+func TestUpdateJSONContainerGuide(t *testing.T) {
+	u := updateJSON("9.0.0", nil)
+	if u["containerGuide"] != "https://github.com/albievan/cactusDB/blob/main/docs/CONTAINER.md" {
+		t.Fatalf("containerGuide = %v", u["containerGuide"])
+	}
+	was := inContainer
+	defer func() { inContainer = was }()
+	inContainer = true
+	if updateJSON("9.0.0", nil)["container"] != true {
+		t.Fatal("container should be true in a container")
+	}
+}

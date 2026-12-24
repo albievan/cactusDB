@@ -1065,6 +1065,8 @@
   ul.setup li .btn.copy, ul.setup li:hover .btn.copy { display: inline-flex; grid-column: 2; grid-row: 1 / span 2; }
   .btn.copy.done { color: var(--accent); border-color: var(--accent); }
   /* Install: the new version replaces this one and restarts. */
+  .upcontainer { font-size: 13px; margin: 6px 0 4px; padding: 8px 10px; }
+  .upcontainer a { display: block; margin-top: 4px; font-weight: 600; }
   .upinstall { --bs-card-spacer-y: 8px; --bs-card-spacer-x: 10px; margin: 6px 0 4px; font-size: 13px; }
   .upinstall p { margin: 0 0 8px; }
   .upinstall code { font-size: 12px; overflow-wrap: anywhere; }
@@ -2583,6 +2585,15 @@
         <button type="button" class="btn btn-sm btn-outline-secondary" id="upPickCancel">Cancel</button>
       </div>
     </div>
+    <div id="upContainer" class="upcontainer alert alert-info" hidden>
+      <b>This cactusdb runs in a container.</b> It can't update itself: a new version installed inside it would be lost
+      when the container is re-created. Update the container instead: Docker rebuilds the image and re-creates the
+      container (three commands); k3s and Kubernetes restart the deployment (one command).
+      <a class="upguide" target="_blank" rel="noopener" href="https://github.com/albievan/cactusDB/blob/main/docs/CONTAINER.md">Step-by-step container guide: install and update on Docker Desktop, Docker CE, k3s and Kubernetes</a>
+    </div>
+    <p class="hint" id="upContainerHint">Running cactusdb in Docker, Docker CE, k3s or Kubernetes? Follow the
+      <a class="upguide" target="_blank" rel="noopener" href="https://github.com/albievan/cactusDB/blob/main/docs/CONTAINER.md">container guide</a>
+      (step-by-step for Windows, macOS and Linux, with how to update): the commands below are for cactusdb run as a program.</p>
     <p class="hint">Or update by hand: run one command on the computer cactusdb runs on, in the folder it's in, then restart
       cactusdb. Your saved connections and exports stay where they are. The setup scripts pick the right file for the
       system themselves; the other commands download one particular file as <code>cactusdb</code> (<code>cactusdb.exe</code> on Windows).</p>
@@ -2590,6 +2601,7 @@
     <div class="dactions">
       <button class="btn btn-outline-secondary" type="button" id="upRefresh"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Check again</button>
       <button class="btn btn-outline-secondary" type="button" id="upChangelog" title="The changes in every version (CHANGELOG on GitHub, opens in a new tab)">What's new</button>
+      <button class="btn btn-outline-secondary" type="button" id="upGuide" title="Running cactusdb in a container: step-by-step install and update for Docker Desktop, Docker CE, k3s and Kubernetes (GitHub, opens in a new tab)"><i class="bi bi-box-seam" aria-hidden="true"></i> Container guide</button>
       <span class="spacer"></span>
       <button type="submit" class="btn btn-primary">Close</button>
     </div>
@@ -10684,6 +10696,12 @@ function renderUpdate(u) {
     st.textContent = `cactusdb ${u.current} is up to date` + (u.via ? ` (checked from this browser: ${u.via})` : "") + ".";
   }
   $("upChangelog").dataset.href = u.changelog;
+  if (u.containerGuide) {
+    $("upGuide").dataset.href = u.containerGuide;
+    document.querySelectorAll("#updateDialog a.upguide").forEach((x) => { x.href = u.containerGuide; });
+  }
+  $("upContainer").hidden = !u.container;
+  $("upContainerHint").hidden = !!u.container;
   const here = (r) => r.os && r.os.split(" ").includes(u.os) && (!r.arch || r.arch === u.arch);
   $("upList").innerHTML = setupCommands(u).map((r, i) => r.group
     ? `<li class="group">${esc(r.group)}</li>`
@@ -10715,7 +10733,8 @@ const mb = (n) => (n / 1048576).toFixed(1) + " MB";
 function renderInstall(u) {
   const box = $("upInstall"), btn = $("upInstallBtn");
   const job = u.job && u.job.state && u.job.state !== "failed" ? u.job : null;
-  box.hidden = !(u.newer || job);
+  // In a container the notice above the commands says how to update instead.
+  box.hidden = !(u.newer || job) || !!u.container;
   if (box.hidden || upg.busy) return;
   const offline = !!u.via; // the server couldn't reach GitHub; this browser could
   const cmd = u.startCommand ? `<code>${esc(u.startCommand)}</code>` : "the options it was started with";
@@ -10913,6 +10932,7 @@ async function openUpdateDialog() {
 
 $("upRefresh").addEventListener("click", openUpdateDialog);
 $("upChangelog").addEventListener("click", () => window.open($("upChangelog").dataset.href || "https://github.com/albievan/cactusDB/blob/main/CHANGELOG.md", "_blank", "noopener"));
+$("upGuide").addEventListener("click", () => window.open($("upGuide").dataset.href || "https://github.com/albievan/cactusDB/blob/main/docs/CONTAINER.md", "_blank", "noopener"));
 $("upList").addEventListener("click", async (ev) => {
   const b = ev.target.closest("button[data-copy]");
   if (!b) return;

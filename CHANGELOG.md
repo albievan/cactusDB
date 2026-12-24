@@ -1,5 +1,27 @@
 # Changelog
 
+## 1.62.58 — 2026-12-24
+
+- **Container guide:** [docs/CONTAINER.md](docs/CONTAINER.md) has step-by-step commands for Docker
+  Desktop, Docker CE (on the server, or from Windows/macOS over SSH), k3s (on Linux, or in a
+  Multipass VM on Windows/macOS) and Kubernetes, from Windows, macOS and Linux. Each platform
+  has its own update steps, because a container can't update itself. The README links it.
+- `deploy/release.Dockerfile`: builds the image straight from a GitHub release, with no copy of
+  the repository needed: `docker build -t cactusdb <its raw GitHub address>`. It takes
+  `CACTUSDB_VERSION`, latest or a version number, and checks the program against the release's
+  `SHA256SUMS`. It builds for another processor without emulation.
+- `deploy/kubernetes.yaml`: one `kubectl apply` for k3s or Kubernetes, with no image to build or
+  push.
+  - The pod's init container downloads the release's program for the node and checks it.
+  - Updating is `kubectl rollout restart`, or `set env CACTUSDB_VERSION=<version>` to pin one.
+  - Two PersistentVolumeClaims keep the data.
+  - It runs as a non-root user with a read-only root filesystem.
+- Check for update:
+  - A **Container guide** button, and a line for cactusdbs run in Docker or Kubernetes.
+  - In a container, a notice replaces *Install*: it explains why the container can't update
+    itself and links the guide.
+  - `/api/update` gives `containerGuide` and `container`.
+
 ## 1.62.57 — 2026-12-09
 
 - Source layout: the Go code no longer sits in the repository's top folder.

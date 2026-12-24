@@ -228,7 +228,7 @@ var executable = os.Executable
 // installable says whether this cactusdb can replace itself, and if not why.
 func installable() (exe string, err error) {
 	if os.Getenv("CACTUSDB_CONTAINER") != "" {
-		return "", errors.New("this cactusdb runs in a container: a new version only lasts until the container restarts. Update the image instead (deploy.sh or deploy-container.sh)")
+		return "", errors.New("this cactusdb runs in a container: a new version installed inside it would be lost when the container is re-created. Update the container instead, as the container guide describes (" + containerGuideURL + ")")
 	}
 	exe, err = executable()
 	if err != nil {
