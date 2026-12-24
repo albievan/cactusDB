@@ -76,6 +76,7 @@ type compareJob struct {
 	reading []string // the databases still being read
 	result  *compareResult
 	err     string
+	snaps   []*schemaSnap // every database's definitions, the master's first: another master needs no new read
 }
 
 type compareCell struct {
@@ -190,7 +191,7 @@ func (s *server) handleCompare(w http.ResponseWriter, r *http.Request) {
 		defer closeAll()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 		defer cancel()
-		res, err := runCompare(ctx, job, dbs, req.Drops)
+		res, snaps, err := runCompare(ctx, job, dbs, req.Drops)
 		job.mu.Lock()
 		defer job.mu.Unlock()
 		job.reading = nil
@@ -199,7 +200,7 @@ func (s *server) handleCompare(w http.ResponseWriter, r *http.Request) {
 			log.Printf("compare of %q FAILED: %v", dbs[0].label, err)
 			return
 		}
-		job.result = res
+		job.result, job.snaps = res, snaps
 		log.Printf("compare of %q finished in %.1fs, %d objects", dbs[0].label, res.Seconds, len(res.Objects))
 	}()
 	writeJSON(w, 200, map[string]any{"job": id})
@@ -221,7 +222,7 @@ func (s *server) handleCompareStatus(w http.ResponseWriter, r *http.Request) {
 
 // runCompare reads every database's objects (the databases at the same
 // time) and compares them with the master's, dbs[0].
-func runCompare(ctx context.Context, job *compareJob, dbs []*compareDB, drops bool) (*compareResult, error) {
+func runCompare(ctx context.Context, job *compareJob, dbs []*compareDB, drops bool) (*compareResult, []*schemaSnap, error) {
 	start := time.Now()
 	snaps := make([]*schemaSnap, len(dbs))
 	errs := make([]error, len(dbs))
@@ -244,12 +245,59 @@ func runCompare(ctx context.Context, job *compareJob, dbs []*compareDB, drops bo
 	wg.Wait()
 	for i, err := range errs {
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", dbs[i].label, err)
+			return nil, nil, fmt.Errorf("%s: %w", dbs[i].label, err)
 		}
 	}
 	res := compareSnaps(snaps, drops)
 	res.Seconds = time.Since(start).Seconds()
-	return res, nil
+	return res, snaps, nil
+}
+
+// handleCompareMaster makes one of the compared databases the master of a
+// finished comparison: {"master": i} is its index among the targets, and the
+// old master takes its place. Nothing is read again: the comparison and the
+// scripts are made anew from the definitions already read, with the "drop what
+// the master doesn't have" switch as given ({"drops": …}).
+func (s *server) handleCompareMaster(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Master int  `json:"master"`
+		Drops  bool `json:"drops"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		writeErr(w, 400, err)
+		return
+	}
+	s.mu.Lock()
+	job := s.compares[r.PathValue("job")]
+	s.mu.Unlock()
+	if job == nil {
+		writeErr(w, 404, errors.New("this comparison is no longer available: compare again"))
+		return
+	}
+	job.mu.Lock()
+	defer job.mu.Unlock()
+	if job.result == nil || len(job.snaps) < 2 {
+		writeErr(w, 409, errors.New("the comparison hasn't finished"))
+		return
+	}
+	if req.Master < 0 || req.Master >= len(job.snaps)-1 {
+		writeErr(w, 400, fmt.Errorf("there is no compared database %d", req.Master))
+		return
+	}
+	snaps := swapMaster(job.snaps, req.Master)
+	res := compareSnaps(snaps, req.Drops)
+	res.Seconds = job.result.Seconds // the time the databases took to read
+	job.snaps, job.result = snaps, res
+	logAction(r, "compare: %q is now the master, %q compared with it", snaps[0].Label, snaps[req.Master+1].Label)
+	writeJSON(w, 200, map[string]any{"result": res})
+}
+
+// swapMaster returns the databases with target i (an index among
+// snaps[1:]) first, as the master, and the old master in its place.
+func swapMaster(snaps []*schemaSnap, i int) []*schemaSnap {
+	out := append([]*schemaSnap(nil), snaps...)
+	out[0], out[i+1] = out[i+1], out[0]
+	return out
 }
 
 // readSchema reads the definition of every object of a database.

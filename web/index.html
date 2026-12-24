@@ -1973,6 +1973,7 @@
             <select class="form-select form-select-sm" id="cmpShow" aria-label="Which objects"><option value="diff" selected>Differences only</option><option value="all">All objects</option></select>
             <select class="form-select form-select-sm" id="cmpType" aria-label="Object type"><option value="">All types</option></select>
             <input class="form-control form-control-sm" id="cmpFilter" type="search" placeholder="Filter by name…" spellcheck="false" autocomplete="off" aria-label="Filter by name">
+            <button class="btn btn-sm btn-outline-secondary" id="cmpPdf" title="Download the comparison as a PDF: the objects listed here (with the choices above), their status in every database and what differs. One page, made taller or wider than A4 where needed"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Export PDF</button>
           </div>
           <div class="cmpscroll" id="cmpMatrix"></div>
         </div>
@@ -1980,6 +1981,7 @@
           <div class="cmpbar">
             <label class="form-label" for="cmpTarget">Database</label>
             <select class="form-select form-select-sm" id="cmpTarget"></select>
+            <button class="btn btn-sm btn-outline-secondary" id="cmpSwap" title="Make this database the master: the master becomes a compared database, and the comparison and the script are made again the other way round (nothing is read again)"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Make master</button>
             <div class="ftypes" role="group" aria-label="Show">
               <button class="btn btn-sm btn-outline-secondary rounded-pill on" data-cmpview="diff" title="The selected object: the master's definition beside this database's, differences highlighted">Differences</button>
               <button class="btn btn-sm btn-outline-secondary rounded-pill" data-cmpview="script" title="The script that makes this database's structure match the master's">Script</button>
@@ -11258,7 +11260,7 @@ $("sdConfirm").addEventListener("click", async () => {
 // every object's definition (the structure only, never the data), compares
 // them and makes, per database, a script that would make it match the
 // master. The script is only shown and downloaded: cactusdb never runs it.
-const cmpst = { result: null, sel: -1, target: 0, view: "diff", running: false };
+const cmpst = { result: null, sel: -1, target: 0, view: "diff", running: false, job: "", sources: [] };
 const CMP_LABEL = { same: "✓ same", diff: "≠ differs", missing: "missing", extra: "extra", absent: "", present: "exists" };
 const CMP_TEXT = { same: "is the same as the master's", diff: "differs from the master's", missing: "is missing here (only the master has it)",
   extra: "isn't in the master", absent: "is in neither", present: "exists (another kind of database: not compared)" };
@@ -11312,6 +11314,7 @@ $("cmpRun").addEventListener("click", async () => {
     for (const v of ov) { const src = await cmpSource(v); if (!src) return; others.push(src); }
     $("cmpSub").textContent = "Connecting to the databases…";
     const { job } = await api("POST", "/api/compare", { master, others, drops: $("cmpDrops").checked });
+    cmpst.job = job; cmpst.sources = [mv, ...ov];
     for (;;) {
       await new Promise((r) => setTimeout(r, 700));
       const st = await api("GET", "/api/compare/" + encodeURIComponent(job));
@@ -11469,6 +11472,192 @@ function cmpDiffTable(left, right, lname, rname, status) {
   }
   return html + `</tbody></table>`;
 }
+
+// Make master: the database chosen on the right becomes the master and the
+// master takes its place among the compared ones. The server makes the
+// comparison and the scripts again from the definitions it read, so this takes
+// a moment, however long reading the databases took.
+$("cmpSwap").addEventListener("click", async () => {
+  const res = cmpst.result;
+  if (!res || !cmpst.job) return;
+  const i = cmpst.target, was = res.master.label, now = res.targets[i].label;
+  const sel = res.objects[cmpst.sel], btn = $("cmpSwap");
+  btn.disabled = true;
+  try {
+    const out = await api("POST", `/api/compare/${encodeURIComponent(cmpst.job)}/master`, { master: i, drops: $("cmpDrops").checked });
+    // The choices at the top follow, so Compare again compares the same way.
+    const src = cmpst.sources;
+    if (src.length > i + 1) {
+      [src[0], src[i + 1]] = [src[i + 1], src[0]];
+      $("cmpMaster").value = src[0];
+      renderCmpPick();
+      $("cmpOthers").querySelectorAll("input").forEach((x) => { x.checked = src.slice(1).includes(x.value); });
+    }
+    const view = cmpst.view;
+    showCompare(out.result);
+    cmpst.target = i; // the old master, in the place of the new one
+    $("cmpTarget").value = String(i);
+    if (sel) {
+      const k = out.result.objects.findIndex((o) => o.type === sel.type && o.name.toLowerCase() === sel.name.toLowerCase());
+      if (k >= 0) cmpst.sel = k;
+    }
+    if (!cmpIsDiff(out.result.objects[cmpst.sel] || { cells: [] })) $("cmpShow").value = "all";
+    setCmpView(view); renderCmpMatrix();
+    toast(`${now} is now the master; the script makes ${was} match it`);
+  } catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; }
+});
+
+// ---- Export PDF: the comparison on one page ----
+// A text PDF (Helvetica, searchable and sharp at any zoom), written here
+// without a library: the objects listed on the left with the choices above
+// them, their status in every database, and what differs in tables. One
+// page: at least A4, taller (and wider, for many databases) where needed.
+function cmpRowsShown() {
+  const res = cmpst.result, show = $("cmpShow").value, type = $("cmpType").value;
+  const words = $("cmpFilter").value.toLowerCase().split(/\s+/).filter(Boolean);
+  return res.objects.filter((o) => (show !== "diff" || cmpIsDiff(o)) && (!type || o.type === type) &&
+    (!words.length || words.every((w) => o.name.toLowerCase().includes(w))));
+}
+const CMP_PDF_COLORS = { missing: ["#b3261e", "#fbe9e7"], extra: ["#1d5fa8", "#e3edf9"], diff: ["#8a5a00", "#fdf1d6"], same: ["#2f7d4f", "#e6f2ea"],
+  present: ["#66706a", "#eef0ee"], absent: ["#66706a", null] };
+const CMP_PDF_WORD = { same: "same", diff: "differs", missing: "missing", extra: "extra", absent: "", present: "exists" };
+
+function cmpPdf() {
+  const res = cmpst.result, rows = cmpRowsShown();
+  const cv = document.createElement("canvas").getContext("2d");
+  const wa = (t) => String(t).replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/[\u2013\u2014]/g, "-")
+    .replace(/\u2026/g, "...").replace(/[^\x20-\x7e\xa0-\xff]/g, "?");
+  const width = (t, size, bold) => { cv.font = `${bold ? "bold " : ""}${size}px Helvetica, Arial, sans-serif`; return cv.measureText(wa(t)).width; };
+  const wrap = (t, size, max) => { // lines of at most max points
+    const out = []; let line = "";
+    for (const word of wa(t).split(/\s+/)) {
+      const next = line ? line + " " + word : word;
+      if (line && width(next, size) > max) { out.push(line); line = word; } else line = next;
+    }
+    if (line) out.push(line);
+    return out.length ? out : [""];
+  };
+  const M = 36, FS = 9, LH = 12, ROW = 15;
+  const nameW = Math.min(240, Math.max(110, ...rows.map((o) => width(o.name, FS) + 12)));
+  const stW = res.targets.map((t) => Math.max(70, Math.min(150, width(t.label, FS, true) + 14)));
+  const notesW = 260;
+  const W = Math.max(595.28, Math.ceil(M * 2 + nameW + stW.reduce((a, b) => a + b, 0) + notesW));
+  const tableW = W - M * 2, notesX = M + nameW + stW.reduce((a, b) => a + b, 0), noteMax = W - M - notesX - 8;
+  // Lay out the rows: a type heading, then the objects with their notes.
+  const items = []; let lastType = "";
+  for (const o of rows) {
+    if (o.type !== lastType) { items.push({ head: cmpTypeLabel(o.type), h: ROW + 2 }); lastType = o.type; }
+    const notes = [];
+    o.cells.forEach((c, t) => {
+      for (const n of c.notes || []) notes.push(res.targets.length > 1 ? `${res.targets[t].label}: ${n}` : n);
+      if (c.error) notes.push(`${res.targets[t].label}: couldn't be read: ${c.error}`);
+    });
+    if (o.master && o.master.error) notes.unshift(`master: couldn't be read: ${o.master.error}`);
+    const lines = notes.flatMap((n) => wrap(n, FS - 1, noteMax));
+    items.push({ o, lines, h: Math.max(ROW, lines.length * (LH - 1) + 5) });
+  }
+  const d = new Date(), p2 = (x) => String(x).padStart(2, "0");
+  const when = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  const showTxt = [$("cmpShow").value === "diff" ? "differences only" : "all objects",
+    $("cmpType").value ? cmpTypeLabel($("cmpType").value).toLowerCase() : "all types",
+    $("cmpFilter").value.trim() ? `names with "${$("cmpFilter").value.trim()}"` : ""].filter(Boolean).join(", ");
+  const sumLines = res.targets.map((t) => {
+    const n = t.counts || {};
+    const bits = [["missing", "missing"], ["extra", "extra"], ["diff", "differ"], ["same", "same"]].filter(([k]) => n[k]).map(([k, w]) => `${n[k]} ${w}`);
+    return { t, txt: `${t.label} (${t.engine})${t.comparable ? "" : ", another kind of database: names only"}: ${bits.join(", ") || "nothing to compare"}` };
+  });
+  const headH = 28 + 14 + 14 + sumLines.length * 13 + 14 + 10;
+  const bodyH = ROW + 4 + items.reduce((a, x) => a + x.h, 0) + (rows.length ? 0 : 20);
+  const contentH = M + headH + bodyH + 30 + M;
+  const H = Math.max(841.89, Math.ceil(contentH));
+  // PDF's largest page is 200 inches (14400 points) a side: scale beyond that.
+  const k = Math.min(1, 14400 / W, 14400 / H), PW = +(W * k).toFixed(2), PH = +(H * k).toFixed(2);
+
+  const ops = [];
+  const rgb = (hex) => [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(3)).join(" ");
+  const esc1 = (t) => wa(t).replace(/[\\()]/g, "\\$&");
+  const Y = (y) => +(H - y).toFixed(2);
+  const text = (x, y, t, size = FS, bold = false, color = "#1d2420") =>
+    ops.push(`BT /${bold ? "F2" : "F1"} ${size} Tf ${rgb(color)} rg ${x.toFixed(2)} ${Y(y)} Td (${esc1(t)}) Tj ET`);
+  const rect = (x, y, w, h, fill) => ops.push(`${rgb(fill)} rg ${x.toFixed(2)} ${Y(y + h)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);
+  const line = (x1, y1, x2, y2, color = "#d5dbd7", lw = 0.5) => ops.push(`${rgb(color)} RG ${lw} w ${x1.toFixed(2)} ${Y(y1)} m ${x2.toFixed(2)} ${Y(y2)} l S`);
+  const fit = (t, size, max, bold) => { let s = wa(t); if (width(s, size, bold) <= max) return s; while (s.length > 1 && width(s + "...", size, bold) > max) s = s.slice(0, -1); return s + "..."; };
+  if (k < 1) ops.push(`${k.toFixed(5)} 0 0 ${k.toFixed(5)} 0 0 cm`);
+
+  let y = M;
+  text(M, y + 14, "Structure comparison", 16, true); y += 28;
+  text(M, y + 9, fit(`Master: ${res.master.label} (${res.master.engine})`, 10, tableW, true), 10, true); y += 14;
+  text(M, y + 9, fit(`${res.objects.length} objects compared · read in ${res.seconds.toFixed(1)} s · ${when}`, FS, tableW), FS, false, "#66706a"); y += 14;
+  for (const s of sumLines) { text(M, y + 9, fit(s.txt, FS, tableW), FS); y += 13; }
+  text(M, y + 9, fit(`Shown: ${showTxt} (${rows.length} of ${res.objects.length} objects)`, FS, tableW), FS, false, "#66706a"); y += 14 + 10;
+  // The table's heading.
+  rect(M, y, tableW, ROW + 4, "#eef2ef");
+  text(M + 6, y + 12.5, "Object", FS, true);
+  let x = M + nameW;
+  res.targets.forEach((t, i) => { const w = width(fit(t.label, FS, stW[i] - 8, true), FS, true); text(x + (stW[i] - w) / 2, y + 12.5, fit(t.label, FS, stW[i] - 8, true), FS, true); x += stW[i]; });
+  text(notesX + 6, y + 12.5, "What differs", FS, true);
+  y += ROW + 4;
+  line(M, y, M + tableW, y, "#9aa59f", 0.8);
+  if (!rows.length) { text(M + 6, y + 14, "No object matches what is shown.", FS, false, "#66706a"); y += 20; }
+  for (const it of items) {
+    if (it.head) {
+      rect(M, y, tableW, it.h, "#f6f8f6");
+      text(M + 6, y + 11.5, it.head.toUpperCase(), FS - 1.5, true, "#66706a");
+    } else {
+      const o = it.o;
+      text(M + 6, y + 10.5, fit(o.name, FS, nameW - 10), FS);
+      let cx = M + nameW;
+      o.cells.forEach((c, i) => {
+        const word = CMP_PDF_WORD[c.status] ?? c.status, [fg, bg] = CMP_PDF_COLORS[c.status] || ["#1d2420", null];
+        if (word) {
+          const w = width(word, FS - 1, true) + 12, px = cx + (stW[i] - w) / 2;
+          if (bg) rect(px, y + 2.5, w, 10, bg);
+          text(px + 6, y + 10.2, word, FS - 1, true, fg);
+        }
+        cx += stW[i];
+      });
+      it.lines.forEach((l, j) => text(notesX + 6, y + 10.5 + j * (LH - 1), l, FS - 1, false, "#3d4540"));
+    }
+    y += it.h;
+    line(M, y, M + tableW, y);
+  }
+  y += 18;
+  text(M, y, fit(`cactusdb ${($("appVersion").textContent || "").replace(/^v/, "")} · only the structure (DDL) is compared, never the data · the script for each database is on the Compare tab (Script)`, FS - 1.5, tableW), FS - 1.5, false, "#66706a");
+
+  // The file: catalog, pages, page, the two standard fonts, the content.
+  const content = ops.join("\n");
+  const bytes = (str) => Uint8Array.from(str, (ch) => ch.charCodeAt(0) & 255);
+  const parts = [], offsets = []; let len = 0;
+  const put = (str) => { const b = bytes(str); parts.push(b); len += b.length; };
+  const obj = (n, body) => { offsets[n] = len; put(`${n} 0 obj\n${body}\nendobj\n`); };
+  put("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  obj(1, "<< /Type /Catalog /Pages 2 0 R >>");
+  obj(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+  obj(3, `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>`);
+  obj(4, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+  obj(5, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+  obj(6, `<< /Length ${bytes(content).length} >>\nstream\n${content}\nendstream`);
+  obj(7, `<< /Title (${esc1("Structure comparison: " + res.master.label)}) /Producer (cactusdb) >>`);
+  const xref = len;
+  put(`xref\n0 8\n0000000000 65535 f \n` + [1, 2, 3, 4, 5, 6, 7].map((n) => String(offsets[n]).padStart(10, "0") + " 00000 n \n").join(""));
+  put(`trailer\n<< /Size 8 /Root 1 0 R /Info 7 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return { blob: new Blob(parts, { type: "application/pdf" }), pages: 1, width: PW, height: PH, rows: rows.length };
+}
+$("cmpPdf").addEventListener("click", () => {
+  const res = cmpst.result;
+  if (!res) return;
+  try {
+    const { blob } = cmpPdf();
+    const safe = (x) => x.replace(/[^\w.-]+/g, "_").replace(/^_+|_+$/g, "") || "db";
+    const d = new Date(), p = (x) => String(x).padStart(2, "0");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `compare-${safe(res.master.label)}-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.pdf`;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch (e) { toast("The PDF couldn't be made: " + e.message, true); }
+});
 
 $("cmpCopy").addEventListener("click", async () => {
   const t = cmpst.result && cmpst.result.targets[cmpst.target];

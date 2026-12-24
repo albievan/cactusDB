@@ -42,7 +42,7 @@ import (
 	webui "github.com/albievan/cactusDB/web"
 )
 
-var version = "1.62.58"
+var version = "1.62.59"
 
 type session struct {
 	engine string // the dialect: its SQL and catalog (see dialect)
@@ -558,6 +558,7 @@ func Main() {
 	mux.HandleFunc("POST /api/files/delete", s.handleDeleteFiles)
 	mux.HandleFunc("POST /api/compare", s.handleCompare)
 	mux.HandleFunc("GET /api/compare/{job}", s.handleCompareStatus)
+	mux.HandleFunc("POST /api/compare/{job}/master", s.handleCompareMaster)
 	mux.HandleFunc("POST /api/migrate", s.handleMigrate)
 	mux.HandleFunc("GET /api/migrate/{job}", s.handleMigrateStatus)
 	mux.HandleFunc("POST /api/migrate/{job}/cancel", s.handleMigrateCancel)

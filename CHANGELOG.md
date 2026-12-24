@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.62.59 — 2026-12-24
+
+- Compare databases: **⇄ Make master**, next to *Database*, makes the chosen database the master.
+  - The old master takes its place among the compared databases.
+  - The comparison and every script are made again the other way round, from the definitions
+    already read: a moment, where reading the databases took minutes. **Script** then brings the
+    old master to the new master's structure.
+  - The *Drop what the master doesn't have* switch applies as set now.
+  - The Master and Compare with choices follow the swap.
+  - New `POST /api/compare/{job}/master`. A comparison's definitions are kept for an hour, with
+    its result.
+- Compare databases: **Export PDF** downloads the comparison as one page.
+  - It shows the master, each database's counts, and the listed objects (as filtered) with
+    their status in every database and what differs in tables.
+  - The page is A4 or larger, taller or wider where needed.
+  - It is a text PDF (searchable, sharp at any zoom), written in the page without a library.
+
 ## 1.62.58 — 2026-12-24
 
 - **Container guide:** [docs/CONTAINER.md](docs/CONTAINER.md) has step-by-step commands for Docker

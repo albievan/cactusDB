@@ -555,6 +555,25 @@ can't be done safely is left as a comment to do by hand: a changed sequence (it 
 its current value), a changed domain, a column change SQLite can't make, a default that SQL
 Server keeps as a constraint.
 
+**⇄ Make master** (next to *Database*, on the right) swaps the master. The database chosen
+there becomes the master, and the master takes its place among the compared ones. Use it when
+the other database is the one with the right structure. The comparison and every script are
+made again the other way round, so **Script** then brings the old master to the new master's
+structure. This takes a moment: nothing is read again, however long reading the databases
+took. It uses the *Drop what the master doesn't have* switch as it is set now. The Master and
+Compare with choices at the top follow, so **Compare** reads the databases again the same way.
+cactusdb keeps a comparison's definitions for an hour; after that, compare again.
+
+**Export PDF** (above the list) downloads the comparison as one page:
+
+- the master, each database with its counts, and what is listed (*Differences only* or *All
+  objects*, the type, the name filter);
+- every listed object with its status in each database, and what differs in a table (e.g.
+  `column stock missing: stock INTEGER`).
+
+The page is A4 or larger: taller for a long list, wider for several databases. The text can
+be searched and copied, and it stays sharp at any zoom.
+
 cactusdb never runs the script, it stays read-only: read it, take a backup, then run it with
 your own tool (mysql, psql, sqlcmd, isql…). Whitespace and things that aren't structure are
 not differences: MySQL's next `AUTO_INCREMENT` value, the `DEFINER` user, the database's own
@@ -2433,7 +2452,7 @@ The application's files, in `internal/app/` unless another folder is given:
 | `deploy/deploy.sh`, `deploy/.env.example` | Deployment to Docker, k3s or Kubernetes, and its settings |
 | `deploy/deploy-container.sh` | Docker-only deployment (older) |
 | `crypt.go` | Encryption of saved usernames and passwords |
-| `compare.go` | ☰ → Compare databases: the structure of databases against a master, and the script that removes the differences |
+| `compare.go` | ☰ → Compare databases: the structure of databases against a master, the script that removes the differences, and another master made from the definitions already read (`/api/compare/{job}/master`) |
 | `dbstats.go` | The Dashboard: the statistics queries of each kind of database and `/api/dbstats` |
 | `presence.go` | Who is using cactusdb (the open pages and their client IPs, `/api/presence`), the notices of changes sent to the other pages, and direct messages between pages (`/api/messages`) |
 | `migrate.go` | ☰ → Migrate database: the job, creating the new database, copying the rows, keys, indexes and the report and script |

@@ -3,9 +3,13 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // newSQLiteDB creates a SQLite file from statements.
@@ -233,5 +237,74 @@ func TestCompareScriptsOtherEngines(t *testing.T) {
 		if strings.Contains(script, "DROP VIEW") == inPlace {
 			t.Errorf("%s: view replaced in place = %v:\n%s", c.engine, inPlace, script)
 		}
+	}
+}
+
+// Another master: the comparison and the script are made again from the
+// definitions already read, the other way round, without reading anything.
+func TestCompareSwapMaster(t *testing.T) {
+	a := newSQLiteDB(t, "a.db",
+		`CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT)`,
+		`CREATE TABLE orders (id INTEGER PRIMARY KEY, total REAL)`)
+	b := newSQLiteDB(t, "b.db",
+		`CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT)`,
+		`CREATE TABLE old_stuff (a TEXT)`)
+	snaps := []*schemaSnap{snapOf(t, "a", a), snapOf(t, "b", b)}
+	s := &server{compares: map[string]*compareJob{}}
+	s.compares["j1"] = &compareJob{created: time.Now(), snaps: snaps, result: compareSnaps(snaps, true)}
+	s.compares["j1"].result.Seconds = 12.5
+
+	call := func(body string) (int, map[string]any) {
+		req := httptest.NewRequest("POST", "/api/compare/j1/master", strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.SetPathValue("job", "j1")
+		rec := httptest.NewRecorder()
+		s.handleCompareMaster(rec, req)
+		var out map[string]any
+		json.Unmarshal(rec.Body.Bytes(), &out)
+		return rec.Code, out
+	}
+	if code, out := call(`{"master": 1, "drops": true}`); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "no compared database") {
+		t.Errorf("a target that doesn't exist: %d %v", code, out)
+	}
+	if code, out := call(`{"master": 0, "drops": true}`); code != 200 {
+		t.Fatalf("swap: %d %v", code, out)
+	}
+	res := s.compares["j1"].result
+	if res.Master.Label != "b" || res.Targets[0].Label != "a" || res.Seconds != 12.5 {
+		t.Fatalf("after the swap: master %q, target %q, %.1f s", res.Master.Label, res.Targets[0].Label, res.Seconds)
+	}
+	for _, c := range []struct{ name, want string }{{"orders", "extra"}, {"old_stuff", "missing"}, {"customers", "diff"}} {
+		if got := statusOf(res, ObjTable, c.name); got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+	script := res.Targets[0].Script
+	for _, want := range []string{"CREATE TABLE old_stuff", `DROP TABLE "orders";`, `ALTER TABLE "customers" ADD COLUMN phone TEXT;`, `ALTER TABLE "customers" DROP COLUMN email;`} {
+		if !strings.Contains(script, want) {
+			t.Errorf("script lacks %q:\n%s", want, script)
+		}
+	}
+	// The script brings a (now the compared database) to b's structure.
+	db, err := sql.Open("sqlite", a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(script); err != nil {
+		t.Fatalf("script failed: %v\n%s", err, script)
+	}
+	db.Close()
+	again := compareSnaps([]*schemaSnap{snapOf(t, "b", b), snapOf(t, "a", a)}, true)
+	for _, o := range again.Objects {
+		if st := o.Cells[0].Status; st != "same" {
+			t.Errorf("after the script: %s %s is %s", o.Type, o.Name, st)
+		}
+	}
+	// Without drops, the new script drops nothing; swapping back works too.
+	if code, _ := call(`{"master": 0, "drops": false}`); code != 200 {
+		t.Fatal("swap back")
+	}
+	if res := s.compares["j1"].result; res.Master.Label != "a" || strings.Contains(res.Targets[0].Script, "DROP TABLE") {
+		t.Errorf("swapped back: master %q, script:\n%s", res.Master.Label, res.Targets[0].Script)
 	}
 }
