@@ -1324,6 +1324,33 @@ editor stay there, still to be saved. A name is unique in the project. The name 
 description show under the bar as text; the pencil changes them (Save keeps the change). The green ▶ (**Run**, or Ctrl+Enter) runs
 the query in the editor.
 
+**Query backups** (☰ → **Query backups**) back up and restore a project's saved queries,
+with all their versions and diagram layouts. Each project (with the databases it links) has its own
+card:
+- **Back up now** writes a backup at once.
+- **Schedule**: *Off*, *Every hour* (at a minute), *Every day* (at a time) or *Every week* (a day and
+  a time), in the cactusdb server's time zone, and how many scheduled backups to keep (the oldest
+  are deleted; those made by hand, before a restore or uploaded stay until you delete them). A
+  scheduled backup is only written when a query changed since the last one. *Next* shows when
+  it runs; a failed run shows why. cactusdb must be running at that time (run it in the background:
+  `--runas background`, or as a container).
+- Each backup in the list can be **downloaded**, **restored** or **deleted** (a second click
+  confirms). **Upload…** adds a backup file downloaded before, or from another cactusdb, to
+  restore it.
+
+Backups are JSON files in `export/projects/<project>/query-backups/`, named
+`queries-YYYY-MM-DD-HHMMSS-<how>.json`. The queries in them stay sealed with the project's key, as
+in `cactus.conn.db`: a scheduled backup needs no password, and nobody can read the queries from the
+file. That is also why **Restore…** needs the project open in the Advanced query builder (it offers
+**Open the project**), and why a backup only restores into its own project.
+
+Restore lists the backup's queries, each marked *missing now: added back*, *differs: restored as a
+new version* or *the same as now*; tick the ones to restore (all that differ, at first). A query that
+exists gets the backup's text as a **new version**, so the versions saved since stay in its history; a
+missing one is added back with its versions. *Also delete the project's queries that aren't in the
+backup* makes the project match the backup exactly. Before anything changes, the project's queries are
+backed up (*before restore*), so a restore can be undone by restoring that backup.
+
 **Closing a project**: ✕ in the project's bar, or the × beside its name in the tab row
 (asks first when there are changes not saved); the databases it linked are disconnected.
 
@@ -2048,6 +2075,7 @@ cactusdb/
 └── export/              your exported files, one folder per connection
     ├── projects/        the advanced query builder's exports, a folder per project:
     │   └── Sales 2026/xlsx/orders_20261116-120000.xlsx   (and csv/, json/, xml/)
+    │       Sales 2026/query-backups/queries-2026-12-24-020000-scheduled.json  (☰ → Query backups)
     └── testdbo-prod/     named after the connection
         ├── backup/      database backups (.zip)
         ├── csv/
@@ -2453,6 +2481,7 @@ The application's files, in `internal/app/` unless another folder is given:
 | `deploy/deploy-container.sh` | Docker-only deployment (older) |
 | `crypt.go` | Encryption of saved usernames and passwords |
 | `compare.go` | ☰ → Compare databases: the structure of databases against a master, the script that removes the differences, and another master made from the definitions already read (`/api/compare/{job}/master`) |
+| `querybackup.go` | ☰ → Query backups: backups of a project's saved queries (sealed with its key) by hand or on a schedule per project, and restoring them (`/api/querybackups…`) |
 | `dbstats.go` | The Dashboard: the statistics queries of each kind of database and `/api/dbstats` |
 | `presence.go` | Who is using cactusdb (the open pages and their client IPs, `/api/presence`), the notices of changes sent to the other pages, and direct messages between pages (`/api/messages`) |
 | `migrate.go` | ☰ → Migrate database: the job, creating the new database, copying the rows, keys, indexes and the report and script |

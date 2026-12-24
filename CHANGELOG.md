@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.62.60 — 2026-12-24
+
+- New **☰ → Query backups**: back up and restore the saved queries of the Advanced query builder.
+  - One card per project (with the databases it links): **Back up now**, a **schedule** (off, every
+    hour at a minute, every day at a time, or every week on a day at a time, in the server's time
+    zone) and how many scheduled backups to keep.
+  - A scheduled backup is only written when a query changed; *Next* and the last run (or its error)
+    show on the card.
+  - Each backup can be downloaded, restored or deleted; **Upload…** adds a downloaded backup file.
+  - Backups are JSON files in `export/projects/<project>/query-backups/`, with every query and
+    version still sealed with the project's key: nobody can read them from the file, and scheduled
+    backups need no password.
+  - **Restore…** needs the project open (it offers to open it) and shows each query as missing,
+    changed or the same. A changed query gets the backup's text as a new version (its history
+    stays), a missing one is added back with its versions, and the project's other queries can be
+    deleted too. The project's queries are backed up first (*before restore*), so a restore can be
+    undone.
+  - New `/api/querybackups` routes. Deleting a project deletes its schedule.
+
 ## 1.62.59 — 2026-12-24
 
 - Compare databases: **⇄ Make master**, next to *Database*, makes the chosen database the master.

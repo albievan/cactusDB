@@ -575,6 +575,32 @@
   .prjdesign .coltype { color: var(--muted); font-size: 11px; }
   dialog.dlg.pqcase { width: min(660px, calc(100vw - 32px)); }
   dialog.dlg.pqconcat { width: min(900px, calc(100vw - 32px)); }
+  /* ☰ → Query backups */
+  dialog.dlg.qbdlg { width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+  .qbproj { border: 1px solid var(--border); border-radius: var(--bs-border-radius); padding: 10px 12px; margin-top: 10px; background: var(--panel-2); }
+  .qbproj h4 { font-size: 15px; font-weight: 600; margin: 0; display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .qbproj h4 .sub { font-weight: 400; font-size: 12.5px; color: var(--muted); }
+  .qbsched { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; margin: 8px 0 4px; font-size: 13px; }
+  .qbsched select, .qbsched input { width: auto; }
+  .qbsched input[type=number] { width: 5.5em; }
+  .qbstatus { font-size: 12.5px; color: var(--muted); margin: 2px 0 6px; }
+  .qbstatus .err { color: var(--bs-danger); }
+  .qbtable { width: 100%; font-size: 12.5px; border-collapse: collapse; margin-top: 4px; }
+  .qbtable th, .qbtable td { padding: 3px 6px; border-top: 1px solid var(--border); vertical-align: middle; }
+  .qbtable th { color: var(--muted); font-weight: 500; text-align: left; }
+  .qbtable td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .qbtable td.act { text-align: right; white-space: nowrap; }
+  .qbtable .btn { padding: 1px 7px; font-size: 12px; }
+  .qbreason { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 11.5px; background: var(--border); }
+  .qbreason.scheduled { background: rgba(25,135,84,.18); }
+  .qbreason.before-restore { background: rgba(255,193,7,.22); }
+  .qbreason.uploaded { background: rgba(13,110,253,.18); }
+  .qbrlist { max-height: 46vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--bs-border-radius); padding: 4px 8px; margin: 6px 0; }
+  .qbrlist label { display: flex; gap: 8px; align-items: center; padding: 2px 0; font-size: 13px; }
+  .qbstate { font-size: 11.5px; padding: 0 6px; border-radius: 9px; margin-left: auto; }
+  .qbstate.new { background: rgba(13,110,253,.18); }
+  .qbstate.changed { background: rgba(255,193,7,.25); }
+  .qbstate.same { background: var(--border); color: var(--muted); }
   .pqconcat .pqjoin { width: 100%; }
   .pqconcat .pqjoin th { font-weight: normal; color: var(--muted); font-size: 12px; text-align: left; padding: 0 4px 2px; }
   .pqconcat #pqConcatRows td { padding: 2px 4px 2px 0; vertical-align: middle; }
@@ -1575,6 +1601,7 @@
       <button class="btn btn-outline-secondary text-start" data-menu="compare" title="Compare the structure (DDL) of databases with a master: tables, views, procedures, triggers…, and make a script that removes the differences"><i class="bi bi-arrow-left-right" aria-hidden="true"></i> Compare databases</button>
       <button class="btn btn-outline-secondary text-start" data-menu="migrate" title="Copy a database, structure and data, views, procedures and triggers, to a new database of another type, e.g. Firebird to MariaDB"><i class="bi bi-database-up" aria-hidden="true"></i> Migrate database</button>
       <button class="btn btn-outline-secondary text-start" data-menu="projects" title="Advanced query builder: projects that link several databases (Firebird, MariaDB, SQL Server…) and query across them with one SELECT"><i class="bi bi-diagram-3-fill" aria-hidden="true"></i> Advanced query builder</button>
+      <button class="btn btn-outline-secondary text-start" data-menu="querybackups" title="Back up and restore the saved queries of the Advanced query builder: by hand, or on a schedule per project (its databases)"><i class="bi bi-clock-history" aria-hidden="true"></i> Query backups</button>
       <button class="btn btn-outline-danger text-start" id="shutdownBtn" hidden title="Stop this background cactusdb (asks first)"><i class="bi bi-power" aria-hidden="true"></i> Shutdown</button>
     </nav>
     <!-- The quick-connect form is kept for the code that fills it, but never
@@ -2452,6 +2479,44 @@
       <button type="submit" class="btn btn-primary" id="stSave">Save</button>
     </div>
   </form>
+</dialog>
+
+<!-- ☰ → Query backups (querybackup.go): per project, a schedule, its backups, and restoring one. -->
+<dialog id="qbDialog" class="dlg qbdlg" aria-labelledby="qbTitle">
+  <div id="qbList">
+    <h3 id="qbTitle">Query backups</h3>
+    <p class="hint mt-0">Backups of the saved queries of the <b>Advanced query builder</b>, with their versions, one set per
+      project (the databases it links). Back up by hand, or set a schedule per project: a scheduled backup is only written
+      when a query changed since the last one, and the oldest are deleted beyond the number kept. Backups are kept in the
+      export folder, sealed with the project's key: nobody can read the queries from the file, and restoring needs the
+      project open. Times are this server's (<span id="qbZone"></span>).</p>
+    <div id="qbProjects"></div>
+    <div id="qbResult" class="dresult alert" hidden></div>
+    <div class="dactions"><span class="spacer"></span><button class="btn btn-outline-secondary" type="button" id="qbClose">Close</button></div>
+  </div>
+  <div id="qbRestore" hidden>
+    <h3>Restore saved queries</h3>
+    <p class="hint mt-0" id="qbRInfo"></p>
+    <div id="qbROpen" hidden>
+      <div class="alert alert-warning">Restoring needs the project open in the Advanced query builder (its password, if it
+        has one): the backup is sealed with the project's key.</div>
+      <div class="dactions"><span class="spacer"></span><button class="btn btn-primary" type="button" id="qbROpenBtn"><i class="bi bi-diagram-3-fill" aria-hidden="true"></i> Open the project</button></div>
+    </div>
+    <div id="qbRBody" hidden>
+      <div class="d-flex gap-2 align-items-center"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="qbRAll" checked> All the queries of the backup</label>
+        <span class="spacer"></span><span class="hint m-0" id="qbRCount"></span></div>
+      <div class="qbrlist" id="qbRList"></div>
+      <label class="form-check" id="qbROthersRow"><input class="form-check-input" type="checkbox" id="qbROthers"> Also delete the project's queries that aren't in the backup: <span id="qbROthersNames"></span></label>
+      <p class="hint">A query that exists gets the backup's text as a <b>new version</b>, so the versions saved since stay in its
+        history. A query that's missing is added back with its versions. Before anything is restored, the project's queries are
+        backed up (<span class="qbreason before-restore">before-restore</span>), so a restore can itself be undone.</p>
+    </div>
+    <div id="qbRResult" class="dresult alert" hidden></div>
+    <div class="dactions"><span class="spacer"></span>
+      <button class="btn btn-outline-secondary" type="button" id="qbRBack">Back</button>
+      <button class="btn btn-primary" type="button" id="qbRGo" hidden><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Restore</button>
+    </div>
+  </div>
 </dialog>
 
 <!-- ☰ → E-mail server (mail.go): a provider preset, then the server's details. -->
@@ -8346,6 +8411,7 @@ $("navMenu").querySelector(".menuitems").addEventListener("click", (ev) => {
     case "compare": setNavMenu(false); showTab("compare"); break;
     case "migrate": setNavMenu(false); showTab("migrate"); break;
     case "projects": setNavMenu(false); showTab("projects"); break;
+    case "querybackups": setNavMenu(false); openQbDialog(); break;
     case "containers": setNavMenu(false); openContainers(); break;
   }
 });
@@ -9184,6 +9250,219 @@ function fmtSize(n) {
 function fmtDate(iso) {
   return new Date(iso).toLocaleString(undefined, { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
+
+// ---- ☰ → Query backups (querybackup.go) ------------------------------------------
+const qb = { list: [], restore: null };
+const QB_EVERY = { off: "Off", hour: "Every hour", day: "Every day", week: "Every week" };
+const QB_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const QB_REASON = { scheduled: "scheduled", manual: "by hand", "before-restore": "before restore", uploaded: "uploaded" };
+
+async function openQbDialog() {
+  $("qbList").hidden = false; $("qbRestore").hidden = true; $("qbResult").hidden = true;
+  $("qbProjects").innerHTML = `<p class="hint">Loading…</p>`;
+  if (!$("qbDialog").open) $("qbDialog").showModal();
+  await qbLoad();
+}
+
+async function qbLoad() {
+  try {
+    const res = await api("GET", "/api/querybackups");
+    qb.list = res.projects;
+    const off = res.utcOffset, sign = off < 0 ? "−" : "+";
+    $("qbZone").textContent = `${res.timeZone === "Local" ? "local time" : res.timeZone}, UTC${sign}${String(Math.floor(Math.abs(off) / 60)).padStart(2, "0")}:${String(Math.abs(off) % 60).padStart(2, "0")}`;
+    qbRender();
+  } catch (e) { $("qbProjects").innerHTML = ""; qbMsg(e.message, true); }
+}
+
+function qbMsg(text, isErr) {
+  const r = $("qbResult");
+  r.hidden = !text; r.textContent = text || "";
+  r.className = "dresult alert " + (isErr ? "alert-danger" : "alert-success");
+}
+
+function qbRender() {
+  if (!qb.list.length) {
+    $("qbProjects").innerHTML = `<p class="hint">There are no projects yet: make one in ☰ → Advanced query builder, save queries in it, then come back here.</p>`;
+    return;
+  }
+  $("qbProjects").innerHTML = qb.list.map((p) => {
+    const s = p.schedule;
+    const days = QB_DAYS.map((d, i) => `<option value="${i}"${i === s.weekday ? " selected" : ""}>${d}</option>`).join("");
+    const every = Object.entries(QB_EVERY).map(([k, v]) => `<option value="${k}"${k === s.every ? " selected" : ""}>${v}</option>`).join("");
+    const status = [];
+    if (s.every !== "off" && s.next) status.push(`Next: <b>${esc(fmtDate(s.next))}</b>`);
+    if (s.lastFile) status.push(`last written ${esc(s.lastFile)}`);
+    if (s.lastError) status.push(`<span class="err"><i class="bi bi-exclamation-triangle"></i> the last scheduled backup failed: ${esc(s.lastError)}</span>`);
+    const rows = p.backups.length ? p.backups.map((b) => `<tr data-file="${esc(b.file)}">
+        <td>${esc(fmtDate(b.created))}</td>
+        <td><span class="qbreason ${esc(b.reason || "")}">${esc(QB_REASON[b.reason] || b.reason || "?")}</span></td>
+        <td class="num">${b.error ? `<span class="text-danger" title="${esc(b.error)}">unreadable</span>` : b.queries}</td>
+        <td class="num">${fmtSize(b.size)}</td>
+        <td title="${esc(b.file)}" class="text-truncate" style="max-width: 280px">${esc(b.file)}</td>
+        <td class="act">
+          <a class="btn btn-outline-secondary" href="/api/querybackups/${p.id}/files/${encodeURIComponent(b.file)}" download title="Download the backup file"><i class="bi bi-download"></i></a>
+          <button class="btn btn-outline-primary" type="button" data-qb="restore"${b.error ? " disabled" : ""} title="Choose queries of this backup to restore"><i class="bi bi-arrow-counterclockwise"></i> Restore…</button>
+          <button class="btn btn-outline-danger" type="button" data-qb="delete" title="Delete this backup file"><i class="bi bi-trash"></i></button>
+        </td></tr>`).join("")
+      : `<tr><td colspan="6" class="hint">No backups yet.</td></tr>`;
+    return `<section class="qbproj" data-pid="${p.id}">
+      <h4><i class="bi bi-diagram-3-fill" aria-hidden="true"></i> ${esc(p.name)}
+        <span class="sub">${p.queries} saved quer${p.queries === 1 ? "y" : "ies"} · ${p.databases && p.databases.length ? esc(p.databases.join(", ")) : "no databases linked"}</span></h4>
+      <div class="qbsched">
+        <label for="qbEvery${p.id}">Schedule</label>
+        <select class="form-select form-select-sm" id="qbEvery${p.id}" data-f="every">${every}</select>
+        <span data-show="week">on <select class="form-select form-select-sm d-inline-block" data-f="weekday">${days}</select></span>
+        <span data-show="day week">at <input class="form-control form-control-sm d-inline-block" type="time" data-f="at" value="${esc(s.at)}"></span>
+        <span data-show="hour">at minute <input class="form-control form-control-sm d-inline-block" type="number" min="0" max="59" data-f="minute" value="${+s.at.slice(3)}"></span>
+        <span data-show="hour day week">keep the last <input class="form-control form-control-sm d-inline-block" type="number" min="1" max="1000" data-f="keep" value="${s.keep}"> scheduled</span>
+        <button class="btn btn-sm btn-outline-primary" type="button" data-qb="schedule">Save schedule</button>
+        <span class="spacer"></span>
+        <label class="btn btn-sm btn-outline-secondary mb-0" title="Add a backup file (downloaded before, or from another cactusdb) to this project's backups, to restore it">
+          <i class="bi bi-upload"></i> Upload…<input type="file" accept=".json,application/json" data-qb="upload" hidden></label>
+        <button class="btn btn-sm btn-primary" type="button" data-qb="now"><i class="bi bi-clock-history"></i> Back up now</button>
+      </div>
+      <div class="qbstatus">${status.join(" · ") || (s.every === "off" ? "No schedule: backed up only by hand." : "")}<div class="hint m-0">Folder: ${esc(p.folder)}</div></div>
+      <table class="qbtable"><thead><tr><th>Made</th><th>How</th><th class="num">Queries</th><th class="num">Size</th><th>File</th><th></th></tr></thead><tbody>${rows}</tbody></table>
+    </section>`;
+  }).join("");
+  $("qbProjects").querySelectorAll(".qbproj").forEach(qbShowFields);
+}
+
+function qbShowFields(sec) {
+  const every = sec.querySelector('[data-f="every"]').value;
+  sec.querySelectorAll("[data-show]").forEach((el) => { el.hidden = !el.dataset.show.split(" ").includes(every); });
+}
+
+$("qbProjects").addEventListener("change", async (ev) => {
+  const sec = ev.target.closest(".qbproj");
+  if (!sec) return;
+  if (ev.target.dataset.f === "every") qbShowFields(sec);
+  if (ev.target.dataset.qb === "upload" && ev.target.files[0]) {
+    const file = ev.target.files[0];
+    ev.target.value = "";
+    try {
+      const res = await fetch(`/api/querybackups/${sec.dataset.pid}/upload`, { method: "POST", body: file,
+        headers: { "Content-Type": "application/json", "X-Cactusdb-Errors": "in-header" } });
+      const data = await res.json().catch(() => ({}));
+      if (+(res.headers.get("X-Cactusdb-Status") || res.status) >= 400) throw new Error(data.error || "the upload failed");
+      await qbLoad();
+      qbMsg(`Uploaded: ${data.queries} saved quer${data.queries === 1 ? "y" : "ies"} of project “${data.fromProject}”, kept as ${data.file}. Restore it from the list.`);
+    } catch (e) { qbMsg(e.message, true); }
+  }
+});
+
+$("qbProjects").addEventListener("click", async (ev) => {
+  const b = ev.target.closest("button[data-qb]");
+  if (!b) return;
+  const sec = b.closest(".qbproj"), pid = +sec.dataset.pid, p = qb.list.find((x) => x.id === pid);
+  const file = b.closest("tr")?.dataset.file;
+  qbMsg("");
+  try {
+    switch (b.dataset.qb) {
+      case "schedule": {
+        const f = (n) => sec.querySelector(`[data-f="${n}"]`).value;
+        const every = f("every");
+        const at = every === "hour" ? "00:" + String(Math.min(59, Math.max(0, +f("minute") || 0))).padStart(2, "0") : f("at") || "02:00";
+        const res = await api("PUT", `/api/querybackups/${pid}/schedule`, { every, at, weekday: +f("weekday"), keep: +f("keep") || 14 });
+        await qbLoad();
+        qbMsg(every === "off" ? `The schedule of “${p.name}” is off.` : `Saved: the queries of “${p.name}” are backed up ${QB_EVERY[every].toLowerCase()}; the next at ${fmtDate(res.next)}.`);
+        break;
+      }
+      case "now": {
+        b.disabled = true;
+        const res = await api("POST", `/api/querybackups/${pid}/backup`);
+        await qbLoad();
+        qbMsg(`Backed up ${res.queries} saved quer${res.queries === 1 ? "y" : "ies"} of “${p.name}” to ${res.file}.`);
+        break;
+      }
+      case "delete":
+        if (b.dataset.sure !== "1") { // a second click deletes
+          b.dataset.sure = "1"; b.innerHTML = "Delete?"; b.classList.replace("btn-outline-danger", "btn-danger");
+          setTimeout(() => { if (b.isConnected) { b.dataset.sure = ""; b.innerHTML = `<i class="bi bi-trash"></i>`; b.classList.replace("btn-danger", "btn-outline-danger"); } }, 4000);
+          return;
+        }
+        await api("DELETE", `/api/querybackups/${pid}/files/${encodeURIComponent(file)}`);
+        await qbLoad();
+        qbMsg(`Deleted ${file}.`);
+        break;
+      case "restore": await qbOpenRestore(p, file); break;
+    }
+  } catch (e) { qbMsg(e.message, true); b.disabled = false; }
+});
+
+// qbSession is the open project's session when it is this project.
+const qbSession = (pid) => (prj.open && prj.open.id === pid ? prj.open.project : "");
+
+async function qbOpenRestore(p, file) {
+  qb.restore = { p, file };
+  $("qbList").hidden = true; $("qbRestore").hidden = false;
+  $("qbRResult").hidden = true; $("qbRGo").hidden = true; $("qbRBody").hidden = true;
+  $("qbRInfo").innerHTML = `Project <b>${esc(p.name)}</b>, backup <code>${esc(file)}</code>.`;
+  const session = qbSession(p.id);
+  $("qbROpen").hidden = !!session;
+  if (!session) return;
+  try {
+    const res = await api("GET", `/api/querybackups/${p.id}/files/${encodeURIComponent(file)}/contents?` + new URLSearchParams({ session }));
+    $("qbRInfo").innerHTML = `Project <b>${esc(p.name)}</b>, backup made ${esc(fmtDate(res.created))} (${esc(QB_REASON[res.reason] || res.reason)}): <code>${esc(file)}</code>.`;
+    const label = { new: "missing now: added back", changed: "differs: restored as a new version", same: "the same as now" };
+    $("qbRList").innerHTML = res.queries.length ? res.queries.map((q) => `<label title="${esc(q.description || "")}">
+        <input class="form-check-input" type="checkbox" value="${q.id}" ${q.state === "same" ? "" : "checked"}>
+        <span>${esc(q.name)} <span class="hint m-0">· ${q.versions} version${q.versions === 1 ? "" : "s"}</span></span>
+        <span class="qbstate ${q.state}">${label[q.state]}</span></label>`).join("") : `<p class="hint">This backup has no saved queries.</p>`;
+    const others = res.notInBackup || [];
+    $("qbROthersRow").hidden = !others.length;
+    $("qbROthers").checked = false;
+    $("qbROthersNames").textContent = others.map((o) => "“" + o.name + "”").join(", ");
+    $("qbRAll").checked = res.queries.every((q) => q.state !== "same");
+    $("qbRBody").hidden = false; $("qbRGo").hidden = false;
+    qbRCount();
+  } catch (e) { qbRMsg(e.message, true); }
+}
+
+function qbRMsg(text, isErr) {
+  const r = $("qbRResult");
+  r.hidden = !text; r.textContent = text || "";
+  r.className = "dresult alert " + (isErr ? "alert-danger" : "alert-success");
+}
+function qbRPicked() { return [...$("qbRList").querySelectorAll("input:checked")].map((i) => +i.value); }
+function qbRCount() {
+  const all = $("qbRList").querySelectorAll("input").length, n = qbRPicked().length;
+  $("qbRCount").textContent = `${n} of ${all} chosen`;
+  $("qbRGo").disabled = !n && !$("qbROthers").checked;
+}
+$("qbRList").addEventListener("change", () => { $("qbRAll").checked = qbRPicked().length === $("qbRList").querySelectorAll("input").length; qbRCount(); });
+$("qbRAll").addEventListener("change", () => { $("qbRList").querySelectorAll("input").forEach((i) => { i.checked = $("qbRAll").checked; }); qbRCount(); });
+$("qbROthers").addEventListener("change", qbRCount);
+$("qbRBack").addEventListener("click", () => { $("qbRestore").hidden = true; $("qbList").hidden = false; qbLoad(); });
+$("qbClose").addEventListener("click", () => $("qbDialog").close());
+
+$("qbROpenBtn").addEventListener("click", async () => {
+  const { p, file } = qb.restore;
+  $("qbDialog").close();
+  showTab("projects");
+  await prjShow();
+  await prjOpen(p.id);
+  if (qbSession(p.id)) { // opened: back to the restore
+    $("qbDialog").showModal();
+    await qbOpenRestore(p, file);
+  }
+});
+
+$("qbRGo").addEventListener("click", async () => {
+  const { p, file } = qb.restore, session = qbSession(p.id);
+  const picked = qbRPicked(), all = picked.length === $("qbRList").querySelectorAll("input").length;
+  $("qbRGo").disabled = true;
+  try {
+    const res = await api("POST", `/api/querybackups/${p.id}/files/${encodeURIComponent(file)}/restore?` + new URLSearchParams({ session }),
+      { queries: all ? [] : picked.length ? picked : [-1], removeOthers: $("qbROthers").checked });
+    const parts = [`${res.restored - res.added} restored as a new version`, `${res.added} added back`];
+    if (res.unchanged) parts.push(`${res.unchanged} already the same`);
+    if (res.removed) parts.push(`${res.removed} deleted`);
+    qbRMsg(`Done: ${parts.join(", ")}. What was there before is in ${res.before}.`);
+    $("qbRGo").hidden = true; $("qbRBody").hidden = true;
+    if (prj.open && prj.open.id === p.id) prjQLoadList();
+  } catch (e) { qbRMsg(e.message, true); $("qbRGo").disabled = false; }
+});
 
 async function loadFiles() {
   try {

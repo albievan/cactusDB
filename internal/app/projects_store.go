@@ -438,7 +438,7 @@ func (s *Store) DeleteProject(id int64) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, q := range []string{`DELETE FROM project_query_versions WHERE project_id = ?`, `DELETE FROM project_queries WHERE project_id = ?`,
+	for _, q := range []string{`DELETE FROM project_query_versions WHERE project_id = ?`, `DELETE FROM query_backup_schedules WHERE project_id = ?`, `DELETE FROM project_queries WHERE project_id = ?`,
 		`DELETE FROM project_links WHERE project_id = ?`, `DELETE FROM projects WHERE id = ?`} {
 		if _, err := tx.Exec(q, id); err != nil {
 			return err

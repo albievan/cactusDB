@@ -42,7 +42,7 @@ import (
 	webui "github.com/albievan/cactusDB/web"
 )
 
-var version = "1.62.59"
+var version = "1.62.60"
 
 type session struct {
 	engine string // the dialect: its SQL and catalog (see dialect)
@@ -559,6 +559,14 @@ func Main() {
 	mux.HandleFunc("POST /api/compare", s.handleCompare)
 	mux.HandleFunc("GET /api/compare/{job}", s.handleCompareStatus)
 	mux.HandleFunc("POST /api/compare/{job}/master", s.handleCompareMaster)
+	mux.HandleFunc("GET /api/querybackups", s.handleQueryBackups)
+	mux.HandleFunc("PUT /api/querybackups/{project}/schedule", s.handleQueryBackupSchedule)
+	mux.HandleFunc("POST /api/querybackups/{project}/backup", s.handleQueryBackupNow)
+	mux.HandleFunc("POST /api/querybackups/{project}/upload", s.handleQueryBackupUpload)
+	mux.HandleFunc("GET /api/querybackups/{project}/files/{file}", s.handleQueryBackupDownload)
+	mux.HandleFunc("DELETE /api/querybackups/{project}/files/{file}", s.handleQueryBackupDelete)
+	mux.HandleFunc("GET /api/querybackups/{project}/files/{file}/contents", s.handleQueryBackupContents)
+	mux.HandleFunc("POST /api/querybackups/{project}/files/{file}/restore", s.handleQueryBackupRestore)
 	mux.HandleFunc("POST /api/migrate", s.handleMigrate)
 	mux.HandleFunc("GET /api/migrate/{job}", s.handleMigrateStatus)
 	mux.HandleFunc("POST /api/migrate/{job}/cancel", s.handleMigrateCancel)
@@ -632,6 +640,7 @@ func Main() {
 	// and get no answer ("Failed to fetch").
 	srv := &http.Server{Handler: gzipResponses(statusInHeader(logRequests(recoverPanics(sameOriginOnly(s.requireLogin(mux)))))), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 20 * time.Second}
 	go s.expireSessions()
+	go s.runQueryBackupSchedules() // ☰ → Query backups: the schedules (querybackup.go)
 	go logUpdate()
 	previous, stopped := trackRun(filepath.Dir(*connDB), *port)
 	s.previousRun = previous
