@@ -42,7 +42,7 @@ import (
 	webui "github.com/albievan/cactusDB/web"
 )
 
-var version = "1.62.57"
+var version = "1.62.58"
 
 type session struct {
 	engine string // the dialect: its SQL and catalog (see dialect)

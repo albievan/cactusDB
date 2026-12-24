@@ -29,6 +29,10 @@ const (
 
 var latestURL = rawURL + "VERSION" // a variable so tests can serve it
 
+// containerGuideURL is docs/CONTAINER.md: running cactusdb in a container,
+// and updating it there (a container can't replace its own program).
+const containerGuideURL = repoURL + "/blob/main/docs/CONTAINER.md"
+
 // releaseURL is where GitHub serves the files of releases (a variable so
 // tests can serve it).
 var releaseURL = repoURL + "/releases/download/"
@@ -121,6 +125,9 @@ func updateJSON(latest string, err error) map[string]any {
 		"repo": repoURL, "raw": rawURL, "dist": repoURL + "/releases/latest/download/", "latestUrl": latestURL,
 		"releases": releaseURL, "sums": rawURL + "release/",
 		"changelog": repoURL + "/blob/main/CHANGELOG.md",
+		// The step-by-step guide for Docker, Docker CE, k3s and Kubernetes,
+		// with how to update each; container says this cactusdb runs in one.
+		"containerGuide": containerGuideURL, "container": inContainer,
 	}
 	if err != nil {
 		out["error"] = err.Error()
