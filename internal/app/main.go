@@ -42,7 +42,7 @@ import (
 	webui "github.com/albievan/cactusDB/web"
 )
 
-var version = "1.62.60"
+var version = "1.62.61"
 
 type session struct {
 	engine string // the dialect: its SQL and catalog (see dialect)
@@ -559,6 +559,7 @@ func Main() {
 	mux.HandleFunc("POST /api/compare", s.handleCompare)
 	mux.HandleFunc("GET /api/compare/{job}", s.handleCompareStatus)
 	mux.HandleFunc("POST /api/compare/{job}/master", s.handleCompareMaster)
+	registerDictionary(s, mux) // the database dictionary (dictionary.go)
 	mux.HandleFunc("GET /api/querybackups", s.handleQueryBackups)
 	mux.HandleFunc("PUT /api/querybackups/{project}/schedule", s.handleQueryBackupSchedule)
 	mux.HandleFunc("POST /api/querybackups/{project}/backup", s.handleQueryBackupNow)
@@ -1930,6 +1931,7 @@ type savedConnInfo struct {
 	HasPassword bool   `json:"hasPassword"`
 	Locked      bool   `json:"locked"` // has its own connection password; username shown only after unlocking
 	Created     string `json:"created"`
+	UseDict     bool   `json:"useDict"` // the Use Dictionary switch (dictionary.go)
 }
 
 func (s *server) handleListConns(w http.ResponseWriter, r *http.Request) {
@@ -1941,7 +1943,7 @@ func (s *server) handleListConns(w http.ResponseWriter, r *http.Request) {
 	out := make([]savedConnInfo, len(list))
 	for i, c := range list {
 		out[i] = savedConnInfo{ID: c.ID, Name: c.Name, Engine: c.Engine, Host: c.Host, Port: c.Port,
-			Username: c.Username, Database: c.Database, Options: c.Options, HasPassword: c.Password != "", Locked: c.Lock != "", Created: c.Created}
+			Username: c.Username, Database: c.Database, Options: c.Options, HasPassword: c.Password != "", Locked: c.Lock != "", Created: c.Created, UseDict: c.UseDict}
 	}
 	writeJSON(w, 200, out)
 }
@@ -1967,7 +1969,7 @@ func (s *server) handleUnlockConn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, savedConnInfo{ID: c.ID, Name: c.Name, Engine: c.Engine, Host: c.Host, Port: c.Port,
-		Username: c.Username, Database: c.Database, Options: c.Options, HasPassword: c.Password != "", Locked: c.Lock != "", Created: c.Created})
+		Username: c.Username, Database: c.Database, Options: c.Options, HasPassword: c.Password != "", Locked: c.Lock != "", Created: c.Created, UseDict: c.UseDict})
 }
 
 // handleSaveConn saves a connection with its own connection password: a new
@@ -1980,6 +1982,7 @@ func (s *server) handleSaveConn(w http.ResponseWriter, r *http.Request) {
 		LockPassword    string `json:"lockPassword"`    // the current connection password (editing)
 		NewLockPassword string `json:"newLockPassword"` // a new connection password ("" = keep it)
 		SuperPassword   string `json:"superPassword"`   // the superuser password instead of LockPassword
+		UseDict         *bool  `json:"useDict"`         // the Use Dictionary switch (nil: unchanged)
 	}
 	if err := readJSON(r, &req); err != nil {
 		writeErr(w, 400, err)
@@ -2025,6 +2028,12 @@ func (s *server) handleSaveConn(w http.ResponseWriter, r *http.Request) {
 		}
 		writeErr(w, code, err)
 		return
+	}
+	if req.UseDict != nil {
+		if err := s.store.SetUseDict(id, *req.UseDict); err != nil {
+			writeErr(w, 500, err)
+			return
+		}
 	}
 	// Its exported files move with a new name: files are protected by the
 	// folder of a connection with a password, and the old folder would no

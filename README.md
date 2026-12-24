@@ -1376,6 +1376,77 @@ that connection's key; changing a connection's password re-seals only its share.
 3. The copies are the only thing written, and your query runs on a connection that
    attaches them read-only and is itself `query_only`.
 
+<a id="dictionary"></a>
+### Database dictionary: friendly names for tables and columns
+
+A saved connection can have a **dictionary**: a friendly name for each table (and view) and each
+column, for example `ACO` → *ApplicationCodes* and `ACO_COD` → *ApplicationAccessCode*. Only what you see
+changes: queries, exports, backups and every other operation keep using the real names, and the
+database is never touched. Each connection has its own dictionary, kept in `cactus.conn.db` and
+encrypted with that connection's password, like its saved queries.
+
+**Use Dictionary.** The switch is in the connection's settings (☰ → Connections → Edit) and at the top of
+the **Dictionary** tab, and is saved per connection. When it's on, the object list, the tab's title and the
+column headers of the Data grid show the friendly names (the real name stays in the tooltip, and the filter
+finds either). When it's off, or a name has no friendly name, the real name is shown.
+
+**The Dictionary tab** (once you are connected to a saved connection) lists every table and view with its
+columns, the real name beside the friendly one. Type a friendly name (empty: the real name), then **Save**;
+**Discard** drops the changes. Search finds real and friendly names; *only named* shows what has a name.
+- **Generate** fills in every table and column of the database, named as they are, keeping the names
+  already given; look it over, then Save.
+- **Import…** reads a dictionary file. It is checked against the database first: not valid JSON, missing
+  fields, wrong types, duplicate tables or columns, and tables or columns the database doesn't have are
+  listed by where they are in the file, and **nothing is changed**. When the only problems are unknown tables
+  or columns, you can import the rest and leave those out. An import replaces the dictionary.
+- **Export** downloads the dictionary as JSON, with every table and column of the database (friendly names
+  where given, the real names elsewhere). With no dictionary yet, the file is generated from the database:
+  download it, change the `value`s and import it again. *with user name and password* is off by default.
+  When it's on, the file holds the connection's user name and password (base64), so keep it safe.
+
+The connection's settings have **Import Dictionary** and **Export Dictionary** too, for the connection you are
+connected to.
+
+The file:
+
+```json
+{
+  "database": {"driver": "firebird", "user": "sysdba", "password": "base64encoded",
+               "port": 3050, "host": "bitcoin.home", "dbname": "/firebird/data/mydatabase.gdb"},
+  "tables": [
+    {"name": "ACO", "value": "ApplicationCodes",
+     "dict": [{"colname": "ACO_COD", "value": "ApplicationAccessCode"},
+              {"colname": "ACO_DESC", "value": "Description"}]},
+    {"name": "COL", "value": "Colour", "dict": [{"colname": "COL_COL", "value": "Colour"}]}
+  ]
+}
+```
+
+`name` and `colname` are the real names, matched exactly (case included; a near miss is reported as "did you
+mean"). `value` is the friendly name: at most 200 characters, and an empty one shows the real name. `dict` may be
+left out. `database` describes where the file came from. An import never uses it (a warning says so): the
+dictionary is attached to the connection it is imported into. Every database type cactusdb supports works,
+including the ones that aren't SQL (their columns are read from their first rows).
+
+**API.** Everything the tab does is an API call on the open connection's session:
+
+| Call | Does |
+|---|---|
+| `GET /api/dictionary?session=…[&schema=1]` | the dictionary, the switch, counts, and with `schema=1` the database's tables and columns |
+| `PUT /api/dictionary` `{session, tables, skipUnknown}` | creates or replaces it (checked first) |
+| `DELETE /api/dictionary?session=…` | removes it |
+| `PATCH /api/dictionary/entry` `{session, table, column, value}` | one table's (no column) or column's friendly name |
+| `POST /api/dictionary/generate` `{session, save, keepNames, refresh}` | one generated from the database, returned, or saved with `save` |
+| `POST /api/dictionary/validate?session=…[&skipUnknown=1]` | the check of a file (the body), changing nothing |
+| `POST /api/dictionary/import?session=…[&skipUnknown=1]` | the check, then the import when it passes |
+| `GET /api/dictionary/export?session=…[&credentials=1]` | the JSON file |
+| `PUT /api/dictionary/use` `{session, use}` | the Use Dictionary switch (also `useDict` when saving a connection) |
+
+A refused import answers 400 with `report`: `errors` and `warnings`, each with a `path` such as
+`tables[3] (ACO).dict[1].colname` and a `message`. With `--remotelogin` the calls need a signed-in user, and the
+session proves the connection was opened with its password. Passwords are never logged: the log says only
+whether an export included them.
+
 ### Tables and grids: column widths, copying rows
 
 In every table of the page (the Data tab's grid, the advanced query builder's
@@ -2061,7 +2132,8 @@ cactusdb/
 ├── cactus.conn.db       your saved connections, the chosen export folder, the usage log and
 │                        the startup options (for installing an update from the web UI),
 │                        the events, the --remotelogin users, and the advanced query
-│                        builder's projects and their saved queries (encrypted)
+│                        builder's projects and their saved queries, and the database
+│                        dictionaries (encrypted)
 │                        (an SQLite database; can be moved: ☰ → Folder setup)
 ├── cactus.conn.db.location  where it was moved to, if it was
 ├── cactus.key           the key that encrypts saved usernames and passwords
@@ -2481,6 +2553,7 @@ The application's files, in `internal/app/` unless another folder is given:
 | `deploy/deploy-container.sh` | Docker-only deployment (older) |
 | `crypt.go` | Encryption of saved usernames and passwords |
 | `compare.go` | ☰ → Compare databases: the structure of databases against a master, the script that removes the differences, and another master made from the definitions already read (`/api/compare/{job}/master`) |
+| `dictionary.go` | The database dictionary: friendly names of a connection's tables and columns (sealed with its key), Use Dictionary, generate, validate, import and export (`/api/dictionary…`) |
 | `querybackup.go` | ☰ → Query backups: backups of a project's saved queries (sealed with its key) by hand or on a schedule per project, and restoring them (`/api/querybackups…`) |
 | `dbstats.go` | The Dashboard: the statistics queries of each kind of database and `/api/dbstats` |
 | `presence.go` | Who is using cactusdb (the open pages and their client IPs, `/api/presence`), the notices of changes sent to the other pages, and direct messages between pages (`/api/messages`) |

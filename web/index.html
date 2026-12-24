@@ -575,6 +575,29 @@
   .prjdesign .coltype { color: var(--muted); font-size: 11px; }
   dialog.dlg.pqcase { width: min(660px, calc(100vw - 32px)); }
   dialog.dlg.pqconcat { width: min(900px, calc(100vw - 32px)); }
+  /* The Dictionary tab */
+  #dictPane { display: flex; flex-direction: column; min-height: 0; padding: 10px 14px; gap: 8px; }
+  #dictPane[hidden] { display: none; }
+  .dictbar { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .dictbar .dictexp { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; }
+  .dictcount { font-size: 12.5px; color: var(--muted); }
+  .dictbody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(280px, 2fr) 3fr; gap: 12px; }
+  .dictside, .dictmain { display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--border); border-radius: var(--bs-border-radius); background: var(--panel); }
+  .dicthead { display: flex; gap: 8px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+  .dicthead .dictonly { white-space: nowrap; font-size: 12.5px; }
+  .dictgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px; align-items: center; }
+  .dictcols { padding: 3px 10px; font-size: 12px; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .dictlist { flex: 1; overflow: auto; min-height: 0; }
+  .dictlist .row { padding: 2px 10px; margin: 0; border-bottom: 1px solid var(--border); cursor: default; }
+  .dictlist .row.on { background: var(--bs-primary-bg-subtle, rgba(13,110,253,.12)); }
+  .dictlist .row .orig { font-family: var(--bs-font-monospace); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .dictlist .row .orig .cnt { font-family: var(--bs-body-font-family); color: var(--muted); font-size: 11.5px; margin-left: 4px; }
+  .dictlist .row input { font-size: 12.5px; padding: 1px 6px; }
+  .dictlist .row input.changed { border-color: var(--bs-warning); background: rgba(255,193,7,.08); }
+  .dictlist .empty { padding: 10px; color: var(--muted); font-size: 13px; }
+  .dictnote { margin: 0; font-size: 12px; }
+  #dictMsg ul { margin: 4px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
+  .dictdlg { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; font-size: 13px; }
   /* ☰ → Query backups */
   dialog.dlg.qbdlg { width: min(980px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
   .qbproj { border: 1px solid var(--border); border-radius: var(--bs-border-radius); padding: 10px 12px; margin-top: 10px; background: var(--panel-2); }
@@ -1665,6 +1688,7 @@
     <div class="tabs nav nav-tabs">
       <button class="nav-link active" data-tab="data">Data</button>
       <button class="nav-link" data-tab="def">Definition</button>
+      <button class="nav-link" data-tab="dict" id="dictTab" hidden title="The database dictionary of this connection: friendly names for its tables and columns">Dictionary</button>
       <button class="nav-link" data-tab="fullddl" id="fddlTab" hidden title="The DDL (CREATE statements) of every object in the connected database, in one script">Full DDL</button>
       <button class="nav-link" data-tab="queries" id="queriesTab" hidden title="Queries saved for this connection">Saved queries</button>
       <button class="nav-link" data-tab="files" title="Download exported files, compressed">Exported files</button>
@@ -2021,6 +2045,41 @@
         </div>
       </div>
     </div>
+    <!-- The database dictionary (dictionary.go): friendly names of the tables and columns of this connection. -->
+    <div class="pane" id="dictPane" hidden>
+      <div class="dictbar">
+        <label class="form-check form-switch mb-0" title="Show the friendly names instead of the real ones (saved for this connection). Queries always use the real names.">
+          <input class="form-check-input" type="checkbox" role="switch" id="dictUse"> Use Dictionary</label>
+        <span class="dictcount" id="dictCount"></span>
+        <span class="spacer"></span>
+        <button class="btn btn-sm btn-outline-secondary" type="button" id="dictGen" title="Fill in every table and column of the database: their real names, and the friendly names already given kept"><i class="bi bi-magic" aria-hidden="true"></i> Generate</button>
+        <label class="btn btn-sm btn-outline-secondary mb-0" title="Import a dictionary file (JSON): checked against the database first; a file with errors changes nothing">
+          <i class="bi bi-upload" aria-hidden="true"></i> Import…<input type="file" id="dictImport" accept=".json,application/json" hidden></label>
+        <span class="dictexp">
+          <button class="btn btn-sm btn-outline-secondary" type="button" id="dictExport" title="Download the dictionary as JSON (generated from the database when there is none yet), to edit and import again"><i class="bi bi-download" aria-hidden="true"></i> Export</button>
+          <label class="form-check mb-0" title="Put the connection's user name and password (base64) in the file. Off: only the type, host, port and database."><input class="form-check-input" type="checkbox" id="dictCreds"> with user name and password</label>
+        </span>
+        <button class="btn btn-sm btn-outline-secondary" type="button" id="dictDiscard" disabled>Discard</button>
+        <button class="btn btn-sm btn-primary" type="button" id="dictSave" disabled><i class="bi bi-save" aria-hidden="true"></i> Save</button>
+      </div>
+      <div id="dictMsg" class="dresult alert" hidden></div>
+      <div class="dictbody">
+        <div class="dictside">
+          <div class="dicthead"><input class="form-control form-control-sm" id="dictFind" type="search" placeholder="Search tables and columns, real or friendly names" spellcheck="false">
+            <label class="form-check mb-0 dictonly"><input class="form-check-input" type="checkbox" id="dictOnlyNamed"> only named</label></div>
+          <div class="dictcols dictgrid"><span>Table</span><span>Friendly name</span></div>
+          <div class="dictlist" id="dictTables"></div>
+        </div>
+        <div class="dictmain">
+          <div class="dicthead"><b id="dictTitle">Choose a table</b><span class="hint m-0" id="dictTitleSub"></span></div>
+          <div class="dictcols dictgrid"><span>Column</span><span>Friendly name</span></div>
+          <div class="dictlist" id="dictColumns"></div>
+        </div>
+      </div>
+      <p class="hint dictnote">Friendly names are only shown: queries, exports and every other operation keep using the real
+        names, and the database itself is never changed. An empty friendly name shows the real one. Names are matched
+        exactly, case included.</p>
+    </div>
     <div class="pane" id="defPane" hidden>
       <div class="defbar">
         <span class="kind" id="defKind"></span><b id="defName"></b>
@@ -2350,6 +2409,14 @@
       <p class="hint" id="dLockHint">Every saved connection has its own password. You need it to connect, edit or delete
         the connection, and to download its exported files. It also encrypts the saved username, password and queries.</p>
     </div>
+    <h4 class="edsub">Dictionary</h4>
+    <label class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="dUseDict"> <b>Use Dictionary</b>: show the friendly names of tables and columns</label>
+    <div class="dictdlg" id="dDictActions">
+      <label class="btn btn-sm btn-outline-secondary mb-0" id="dDictImportBtn"><i class="bi bi-upload" aria-hidden="true"></i> Import Dictionary<input type="file" id="dDictImport" accept=".json,application/json" hidden></label>
+      <button class="btn btn-sm btn-outline-secondary" type="button" id="dDictExport"><i class="bi bi-download" aria-hidden="true"></i> Export Dictionary</button>
+      <label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="dDictCreds"> with user name and password</label>
+    </div>
+    <p class="hint" id="dDictHint">Friendly names are only shown; queries keep the real names. Edit them in the <b>Dictionary</b> tab.</p>
     <div id="dResult" class="dresult alert" hidden></div>
     <div class="dactions">
       <button class="btn btn-outline-secondary" type="button" id="dTest">Test connection</button>
@@ -8300,6 +8367,7 @@ function openConnDialog(c, creds = {}) {
   $("dDb").value = c && !isFileEngine(c.engine) ? c.database : "";
   $("dOpts").value = c ? c.options || "" : "";
   dlg.dbOffered = false;
+  dictDlgOpen(c);
   // The connection password: required for a new connection (and for one
   // saved before connections had passwords); optional to change otherwise.
   $("dLock").value = $("dLock2").value = "";
@@ -8380,8 +8448,9 @@ $("dSave").addEventListener("click", async () => {
   } catch (e) { dlgResult("bad", "✘ " + e.message); $("dLock").focus(); return; }
   try {
     await api("POST", "/api/connections", { id: dlg.editId, name: $("dName").value, ...p, keepPassword: !p.password && dlg.hasPassword,
-      ...dlg.creds, newLockPassword: lock });
+      ...dlg.creds, newLockPassword: lock, useDict: $("dUseDict").checked });
     if (dlg.editId && lock) unlocks[dlg.editId] = { lockPassword: lock };
+    if (dlg.editId && dlg.editId === state.savedConn) dictSetUse($("dUseDict").checked, false);
     $("connDialog").close();
     toast(lock ? "Connection saved, protected by its connection password" : "Connection saved");
     loadSaved();
@@ -8466,7 +8535,7 @@ async function connect(extra = {}) {
     $("engineBadge").hidden = false;
     // The dashboard, for the databases whose statistics cactusdb can read.
     dashReset(!!res.dashboard);
-    relReset(); qaReset(); fddlReset();
+    relReset(); qaReset(); fddlReset(); dictReset();
     $("objFilter").disabled = false; $("objFilter").value = ""; $("refreshBtn").disabled = false; $("ddlBtn").disabled = false;
     $("backupBtn").disabled = !!eng.noBackup;
     $("backupBtn").title = eng.noBackup ? `A backup as an SQL script isn't available for ${eng.name}: use Export all and DDL` : backupTitle;
@@ -8521,7 +8590,7 @@ async function disconnect(reason = "") {
   $("status").textContent = "Not connected";
   $("engineBadge").hidden = true;
   dashReset(false);
-  relReset(); qaReset(); fddlReset();
+  relReset(); qaReset(); fddlReset(); dictReset();
   $("disconnectBtn").hidden = true; $("reconnectBtn").hidden = true; $("runBtn").disabled = true; $("refreshBtn").disabled = true; $("saveQueryBtn").disabled = true;
   $("queriesTab").hidden = true;
   $("objFilter").disabled = true; $("refreshBtn").disabled = true; $("ddlBtn").disabled = true; $("backupBtn").disabled = true; setExportAllEnabled(false); $("objCount").textContent = "";
@@ -8966,7 +9035,7 @@ function renderObjects() {
   const f = $("objFilter").value.toLowerCase();
   // One tab per object type that exists in this database (Tables always).
   const groups = state.objects.filter((g) => g.items.length || g.type === "table")
-    .map((g) => ({ ...g, matches: g.items.filter((n) => n.toLowerCase().includes(f)) }));
+    .map((g) => ({ ...g, matches: g.items.filter((n) => n.toLowerCase().includes(f) || dn(n).toLowerCase().includes(f)) }));
   let cur = groups.find((g) => g.type === state.objTab) || groups[0];
   if (f && cur && !cur.matches.length) cur = groups.find((g) => g.matches.length) || cur; // jump to a tab with matches
   if (cur) state.objTab = cur.type;
@@ -8997,7 +9066,7 @@ function renderObjects() {
         const on = state.sel && state.sel.type === cur.type && state.sel.name === n ? "on" : "";
         const st = withStats ? tstats.byName.get(n) : null;
         const meta = st ? `<span class="meta rows">${rowsCell(st)}</span><span class="meta mb">${mbCell(st)}</span>` : "";
-        return `<li data-type="${cur.type}" data-name="${esc(n)}" class="${on}" title="${esc(n)}${st ? " — " + esc(statTitle(st)) : ""}"><span class="icon">${objIcon(cur.type)}</span><span class="name">${esc(n).replace(/[_.]/g, "$&<wbr>")}</span>${meta}</li>`;
+        return `<li data-type="${cur.type}" data-name="${esc(n)}" class="${on}" title="${esc(n)}${dn(n) !== n ? " – shown as " + esc(dn(n)) : ""}${st ? " — " + esc(statTitle(st)) : ""}"><span class="icon">${objIcon(cur.type)}</span><span class="name">${esc(dn(n)).replace(/[_.]/g, "$&<wbr>")}</span>${meta}</li>`;
       }).join("") + `</ul>`
     : `<p class="empty">${f ? "No match" : "None in this database"}</p>`;
 }
@@ -9010,7 +9079,7 @@ const objSort = (() => {
 })();
 function sortObjects(names, sort, withStats) {
   const list = [...names];
-  const cmpName = (a, b) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+  const cmpName = (a, b) => dn(a).localeCompare(dn(b), undefined, { sensitivity: "base", numeric: true });
   if (sort.key === "name" || !withStats) return list.sort((a, b) => sort.dir * cmpName(a, b));
   const val = (n) => { const st = tstats.byName.get(n); const v = st ? st[sort.key] : -1; return v == null ? -1 : v; };
   return list.sort((a, b) => {
@@ -9127,7 +9196,7 @@ async function refreshAll() {
     const res = await api("POST", "/api/refresh", { session });
     if (session !== state.session) return;
     state.objects = res.objects; resetTableStats(); state.defFor = null;
-    relReset(); qaReset(); fddlReset();
+    relReset(); qaReset(); fddlReset(); dictReset();
     const sel = state.sel;
     if (sel && !state.objects.some((g) => g.type === sel.type && g.items.includes(sel.name))) {
       state.sel = null; state.table = null; $("tabTitle").textContent = "";
@@ -9156,7 +9225,7 @@ function openObject(type, name) {
   state.sel = { type, name, label: group ? group.label.replace(/s$/, "") : type };
   state.objTab = type;
   renderObjects();
-  $("tabTitle").textContent = name; $("tabTitle").title = name;
+  $("tabTitle").textContent = dn(name); $("tabTitle").title = name;
   if (group && group.queryable) {
     state.table = name;
     showTab("data");
@@ -9250,6 +9319,317 @@ function fmtSize(n) {
 function fmtDate(iso) {
   return new Date(iso).toLocaleString(undefined, { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
+
+// ---- the database dictionary (dictionary.go) --------------------------------------
+// Friendly names of the connected (saved) connection's tables and columns. With
+// Use Dictionary on, the object list, the tab title and the Data grid's headers
+// show them; everything sent to the server keeps the real names.
+const dict = { use: false, t: new Map(), c: new Map(), loaded: false, seq: 0,
+  // the Dictionary tab
+  schema: null, saved: null, draft: null, sel: "", busy: false };
+const dkey = (t, c) => t + "\u0001" + c;
+// dn / dcol: the name to show (the real one without a friendly name or with the switch off).
+const dn = (t) => (dict.use && dict.t.get(t)) || t;
+const dcol = (t, c) => (dict.use && t && dict.c.get(dkey(t, c))) || c;
+
+function dictIndex(tables) {
+  dict.t = new Map(); dict.c = new Map();
+  for (const t of tables || []) {
+    if (t.value) dict.t.set(t.name, t.value);
+    for (const c of t.dict || []) if (c.value) dict.c.set(dkey(t.name, c.colname), c.value);
+  }
+}
+
+// dictReset follows a new connection (or none): its dictionary is read again.
+function dictReset() {
+  const seq = ++dict.seq;
+  dict.use = false; dict.t = new Map(); dict.c = new Map(); dict.loaded = false;
+  dict.schema = null; dict.saved = null; dict.draft = null; dict.sel = "";
+  $("dictTab").hidden = !(state.session && state.savedConn);
+  if (state.tab === "dict" && $("dictTab").hidden) showTab("data");
+  if (!state.session || !state.savedConn) return;
+  api("GET", "/api/dictionary?" + new URLSearchParams({ session: state.session })).then((res) => {
+    if (seq !== dict.seq) return;
+    dict.use = !!res.use; dict.loaded = true; dictIndex(res.tables);
+    dictRedraw();
+    if (state.tab === "dict") dictOpen();
+  }).catch(() => {});
+}
+
+// dictRedraw shows the names again everywhere they appear.
+function dictRedraw() {
+  if (!state.session) return;
+  renderObjects();
+  if (state.sel) { $("tabTitle").textContent = dn(state.sel.name); $("tabTitle").title = state.sel.name; }
+  if (state.result && state.tab === "data") renderGrid();
+}
+
+async function dictSetUse(use, save = true) {
+  if (save) {
+    try { await api("PUT", "/api/dictionary/use", { session: state.session, use }); }
+    catch (e) { toast(e.message, true); $("dictUse").checked = dict.use; return; }
+  }
+  dict.use = use; $("dictUse").checked = use;
+  const c = (state.saved || []).find((x) => x.id === state.savedConn);
+  if (c) c.useDict = use;
+  dictRedraw();
+  if (save) toast(use ? "Use Dictionary is on: friendly names are shown" : "Use Dictionary is off: the real names are shown");
+}
+
+// ---- the Dictionary tab ----
+function dictMsg(cls, html) {
+  const m = $("dictMsg");
+  m.hidden = !cls; m.className = "dresult alert " + (cls === "ok" ? "alert-success" : cls === "warn" ? "alert-warning" : cls === "busy" ? "busy" : "alert-danger");
+  m.innerHTML = html || "";
+}
+function dictReportHtml(rep, head) {
+  const li = (p) => `<li>${p.path ? `<code>${esc(p.path)}</code>: ` : ""}${esc(p.message)}</li>`;
+  let h = esc(head);
+  if (rep && rep.errors && rep.errors.length) h += `<ul>${rep.errors.slice(0, 200).map(li).join("")}${rep.errors.length > 200 ? `<li>… and ${rep.errors.length - 200} more</li>` : ""}</ul>`;
+  if (rep && rep.warnings && rep.warnings.length) h += `<div class="mt-1"><b>Warnings</b></div><ul>${rep.warnings.slice(0, 100).map(li).join("")}</ul>`;
+  return h;
+}
+
+async function dictOpen(refresh = false) {
+  if (!state.session || !state.savedConn) return;
+  if (dict.draft && !refresh) { dictRender(); return; }
+  const seq = dict.seq;
+  dictMsg("busy", "Reading the tables and columns of the database…");
+  try {
+    const res = await api("GET", "/api/dictionary?" + new URLSearchParams({ session: state.session, schema: "1", ...(refresh ? { refresh: "1" } : {}) }));
+    if (seq !== dict.seq) return;
+    dict.use = !!res.use; dictIndex(res.tables);
+    dict.schema = res.schema; dict.saved = res.tables; dict.exists = res.exists; dict.updated = res.updated;
+    dictDraftFrom(res.tables);
+    dictMsg(res.exists ? "" : "warn", res.exists ? "" : "This connection has no dictionary yet. Type friendly names below and Save, <b>Generate</b> one from the database, or <b>Import</b> a file. <b>Export</b> downloads one generated from the database, to edit and import again.");
+    dictRender();
+  } catch (e) { dictMsg("bad", esc(e.message)); }
+}
+
+// dictDraftFrom makes the tab's copy: every table and column of the database,
+// with the friendly names of tables (the dictionary); entries for names no
+// longer in the database are kept aside (they can't be saved).
+function dictDraftFrom(tables) {
+  const byName = new Map((tables || []).map((t) => [t.name, t]));
+  dict.draft = new Map();
+  for (const o of dict.schema || []) {
+    const t = byName.get(o.name);
+    const cols = new Map((t ? t.dict : []).map((c) => [c.colname, c.value]));
+    dict.draft.set(o.name, { type: o.type, value: t ? t.value : "", cols: o.columns.map((c) => ({ name: c, value: cols.get(c) || "" })) });
+  }
+  dict.stale = (tables || []).filter((t) => !dict.draft.has(t.name)).length;
+  if (!dict.sel || !dict.draft.has(dict.sel)) dict.sel = (dict.schema && dict.schema[0] && dict.schema[0].name) || "";
+}
+// dictTables is the draft as the API wants it: only what is named.
+function dictTables() {
+  const out = [];
+  for (const [name, t] of dict.draft) {
+    const cols = t.cols.filter((c) => c.value.trim()).map((c) => ({ colname: c.name, value: c.value.trim() }));
+    if (t.value.trim() || cols.length) out.push({ name, value: t.value.trim(), dict: cols });
+  }
+  return out;
+}
+function dictSavedValue(t, c) {
+  const st = (dict.saved || []).find((x) => x.name === t);
+  if (!st) return "";
+  if (c === undefined) return st.value || "";
+  const sc = st.dict.find((x) => x.colname === c);
+  return sc ? sc.value || "" : "";
+}
+function dictDirty() {
+  if (!dict.draft) return false;
+  for (const [name, t] of dict.draft) {
+    if (t.value.trim() !== dictSavedValue(name).trim()) return true;
+    for (const c of t.cols) if (c.value.trim() !== dictSavedValue(name, c.name).trim()) return true;
+  }
+  return false;
+}
+
+function dictRender() {
+  if (!dict.draft) return;
+  $("dictUse").checked = dict.use;
+  const f = $("dictFind").value.trim().toLowerCase(), only = $("dictOnlyNamed").checked;
+  const hit = (s) => !f || s.toLowerCase().includes(f);
+  let named = 0, cols = 0, namedCols = 0;
+  const given = (v, real) => !!v.trim() && v.trim() !== real; // a friendly name that differs from the real one
+  for (const [name, t] of dict.draft) { if (given(t.value, name)) named++; cols += t.cols.length; namedCols += t.cols.filter((c) => given(c.value, c.name)).length; }
+  $("dictCount").textContent = `${dict.draft.size} tables and views (${named} named) · ${cols} columns (${namedCols} named)` +
+    (dict.updated ? ` · saved ${fmtDate(dict.updated)}` : "") + (dict.stale ? ` · ${dict.stale} entr${dict.stale === 1 ? "y" : "ies"} for tables no longer in the database` : "");
+  const rows = [];
+  for (const [name, t] of dict.draft) {
+    const colHit = t.cols.some((c) => hit(c.name) || hit(c.value));
+    if (f && !hit(name) && !hit(t.value) && !colHit) continue;
+    if (only && !given(t.value, name) && !t.cols.some((c) => given(c.value, c.name))) continue;
+    const ch = t.value.trim() !== dictSavedValue(name).trim();
+    rows.push(`<div class="row dictgrid${name === dict.sel ? " on" : ""}" data-t="${esc(name)}">
+      <span class="orig" title="${esc(name)} (${esc(t.type)}) – click for its columns">${objIcon(t.type)} ${esc(name)}<span class="cnt">${t.cols.length}</span></span>
+      <input class="form-control form-control-sm${ch ? " changed" : ""}" data-f="t" value="${esc(t.value)}" placeholder="${esc(name)}" spellcheck="false" maxlength="200" aria-label="Friendly name of ${esc(name)}"></div>`);
+  }
+  $("dictTables").innerHTML = rows.join("") || `<p class="empty">${dict.draft.size ? "No match" : "No tables"}</p>`;
+  dictRenderCols();
+  const dirty = dictDirty();
+  $("dictSave").disabled = !dirty || dict.busy; $("dictDiscard").disabled = !dirty || dict.busy;
+}
+function dictRenderCols() {
+  const t = dict.draft && dict.draft.get(dict.sel);
+  $("dictTitle").textContent = t ? dict.sel : "Choose a table";
+  $("dictTitleSub").textContent = t ? (t.value.trim() ? "shown as " + t.value.trim() : "") + ` · ${t.cols.length} column${t.cols.length === 1 ? "" : "s"}` : "";
+  if (!t) { $("dictColumns").innerHTML = ""; return; }
+  const f = $("dictFind").value.trim().toLowerCase();
+  const tableHit = !f || dict.sel.toLowerCase().includes(f) || t.value.toLowerCase().includes(f);
+  const list = t.cols.filter((c) => tableHit || c.name.toLowerCase().includes(f) || c.value.toLowerCase().includes(f));
+  $("dictColumns").innerHTML = list.map((c) => {
+    const ch = c.value.trim() !== dictSavedValue(dict.sel, c.name).trim();
+    return `<div class="row dictgrid" data-c="${esc(c.name)}"><span class="orig" title="${esc(c.name)}">${esc(c.name)}</span>
+      <input class="form-control form-control-sm${ch ? " changed" : ""}" data-f="c" value="${esc(c.value)}" placeholder="${esc(c.name)}" spellcheck="false" maxlength="200" aria-label="Friendly name of ${esc(c.name)}"></div>`;
+  }).join("") || `<p class="empty">${t.cols.length ? "No match" : "No columns could be read for this object"}</p>`;
+}
+
+$("dictTables").addEventListener("click", (ev) => {
+  const row = ev.target.closest(".row[data-t]");
+  if (!row || dict.sel === row.dataset.t) return;
+  dict.sel = row.dataset.t;
+  $("dictTables").querySelectorAll(".row").forEach((r) => r.classList.toggle("on", r === row));
+  dictRenderCols();
+});
+$("dictTables").addEventListener("focusin", (ev) => { // tabbing into a table's name shows its columns
+  const row = ev.target.closest(".row[data-t]");
+  if (row && dict.sel !== row.dataset.t) { dict.sel = row.dataset.t; $("dictTables").querySelectorAll(".row").forEach((r) => r.classList.toggle("on", r === row)); dictRenderCols(); }
+});
+function dictInput(ev) {
+  const inp = ev.target.closest("input[data-f]");
+  if (!inp || !dict.draft) return;
+  if (inp.dataset.f === "t") {
+    const name = inp.closest(".row").dataset.t, t = dict.draft.get(name);
+    t.value = inp.value; inp.classList.toggle("changed", t.value.trim() !== dictSavedValue(name).trim());
+    if (name === dict.sel) $("dictTitleSub").textContent = (t.value.trim() ? "shown as " + t.value.trim() : "") + ` · ${t.cols.length} column${t.cols.length === 1 ? "" : "s"}`;
+  } else {
+    const cn = inp.closest(".row").dataset.c, c = dict.draft.get(dict.sel).cols.find((x) => x.name === cn);
+    c.value = inp.value; inp.classList.toggle("changed", c.value.trim() !== dictSavedValue(dict.sel, cn).trim());
+  }
+  const dirty = dictDirty();
+  $("dictSave").disabled = !dirty; $("dictDiscard").disabled = !dirty;
+}
+$("dictTables").addEventListener("input", dictInput);
+$("dictColumns").addEventListener("input", dictInput);
+$("dictColumns").addEventListener("keydown", (ev) => { // Enter: the next column
+  if (ev.key !== "Enter" || !ev.target.matches("input")) return;
+  ev.preventDefault();
+  const next = ev.target.closest(".row").nextElementSibling;
+  if (next) next.querySelector("input").focus();
+});
+$("dictFind").addEventListener("input", dictRender);
+$("dictOnlyNamed").addEventListener("change", dictRender);
+$("dictUse").addEventListener("change", () => dictSetUse($("dictUse").checked));
+$("dictDiscard").addEventListener("click", () => { dictDraftFrom(dict.saved); dictMsg(""); dictRender(); });
+
+// dictApplied takes the answer of a save, import or generate.
+function dictApplied(res) {
+  dict.saved = res.tables; dict.exists = res.exists; dict.updated = res.updated;
+  dictIndex(res.tables); dictDraftFrom(res.tables); dictRender(); dictRedraw();
+}
+$("dictSave").addEventListener("click", async () => {
+  dict.busy = true; $("dictSave").disabled = true;
+  try {
+    const res = await api("PUT", "/api/dictionary", { session: state.session, tables: dictTables(), skipUnknown: true });
+    dictApplied(res);
+    dictMsg("ok", `Saved: ${res.counts.namedTables} table and ${res.counts.namedColumns} column name${res.counts.namedColumns === 1 ? "" : "s"}.` +
+      (dict.use ? "" : " Turn on <b>Use Dictionary</b> to show them."));
+  } catch (e) { dictMsg("bad", dictReportHtml(e.data && e.data.report, e.message)); }
+  finally { dict.busy = false; dictRender(); }
+});
+$("dictGen").addEventListener("click", async () => {
+  dictMsg("busy", "Reading every table and column of the database…");
+  try {
+    const res = await api("POST", "/api/dictionary/generate", { session: state.session, keepNames: true, refresh: true });
+    // Into the tab, to look over and Save: each friendly name the real one, those already given kept.
+    const schema = await api("GET", "/api/dictionary?" + new URLSearchParams({ session: state.session, schema: "1" }));
+    dict.schema = schema.schema;
+    const saved = dict.saved;
+    dictDraftFrom(res.tables); dict.saved = saved;
+    dictMsg("warn", `Generated: ${res.counts.tables} tables and views with ${res.counts.columns} columns, each named as it is (the friendly names already given kept). Change the names you want, then <b>Save</b>.`);
+    dictRender();
+  } catch (e) { dictMsg("bad", esc(e.message)); }
+});
+
+// Import and export, from the tab or the connection dialog (the open connection's).
+async function dictImportFile(file, report) {
+  const text = await file.text();
+  const go = (skip) => fetch(`/api/dictionary/import?` + new URLSearchParams({ session: state.session, ...(skip ? { skipUnknown: "1" } : {}) }),
+    { method: "POST", body: text, headers: { "Content-Type": "application/json", "X-Cactusdb-Errors": "in-header" } })
+    .then(async (r) => ({ status: +(r.headers.get("X-Cactusdb-Status") || r.status), data: await r.json().catch(() => ({})) }));
+  let { status, data } = await go(false);
+  const rep = data.report;
+  const onlyUnknown = status === 400 && rep && rep.errors.length && rep.errors.every((p) => /^there is no table or view|has no column/.test(p.message));
+  if (onlyUnknown && await dictConfirmSkip(rep)) ({ status, data } = await go(true));
+  if (status >= 400) { report("bad", dictReportHtml(data.report, data.error || "the import failed")); return false; }
+  report(data.report.warnings.length ? "warn" : "ok", dictReportHtml(data.report,
+    `Imported ${file.name}: ${data.report.tables} tables and ${data.report.columns} columns` + (data.report.skipped ? `, ${data.report.skipped} unknown entr${data.report.skipped === 1 ? "y" : "ies"} left out.` : ".")));
+  dictApplied(data);
+  return true;
+}
+// dictConfirmSkip asks, in the message area, whether to leave out the entries
+// for tables and columns this database doesn't have.
+function dictConfirmSkip(rep) {
+  return new Promise((resolve) => {
+    const box = $("connDialog").open ? $("dResult") : $("dictMsg");
+    box.hidden = false; box.className = "dresult alert alert-warning";
+    box.innerHTML = dictReportHtml(rep, `The file names ${rep.errors.length} table(s) or column(s) this database doesn't have; nothing was imported.`) +
+      `<div class="dactions"><span class="spacer"></span><button type="button" class="btn btn-sm btn-outline-secondary" data-skip="0">Cancel</button>` +
+      `<button type="button" class="btn btn-sm btn-primary" data-skip="1">Import the rest, leaving those out</button></div>`;
+    box.querySelectorAll("button[data-skip]").forEach((b) => b.addEventListener("click", () => resolve(b.dataset.skip === "1"), { once: true }));
+  });
+}
+async function dictExport(creds) {
+  const url = "/api/dictionary/export?" + new URLSearchParams({ session: state.session, ...(creds ? { credentials: "1" } : {}) });
+  const r = await fetch(url, { headers: { "X-Cactusdb-Errors": "in-header" } });
+  const status = +(r.headers.get("X-Cactusdb-Status") || r.status);
+  if (status >= 400) { const d = await r.json().catch(() => ({})); throw new Error(d.error || "the export failed"); }
+  const name = (/filename="([^"]+)"/.exec(r.headers.get("Content-Disposition") || "") || [])[1] || "dictionary.json";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(await r.blob()); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return name;
+}
+$("dictImport").addEventListener("change", async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (!f) return;
+  if (dictDirty() && !$("dictMsg").dataset.ok) { /* the import replaces the changes not saved */ }
+  dictMsg("busy", "Checking " + esc(f.name) + "…");
+  try { await dictImportFile(f, dictMsg); } catch (e) { dictMsg("bad", esc(e.message)); }
+});
+$("dictExport").addEventListener("click", async () => {
+  try {
+    const name = await dictExport($("dictCreds").checked);
+    dictMsg("ok", `Downloaded ${esc(name)}${dict.exists ? "" : " (generated from the database: there is no dictionary yet)"}. ` +
+      ($("dictCreds").checked ? "<b>It holds the user name and password</b>: keep it safe. " : "") + "Edit the <code>value</code>s and import it again.");
+  } catch (e) { dictMsg("bad", esc(e.message)); }
+});
+
+// ---- in the connection dialog ----
+function dictDlgOpen(c) {
+  $("dUseDict").checked = !!(c && c.useDict);
+  const here = !!(c && state.session && state.savedConn === c.id);
+  $("dDictActions").querySelectorAll("button, input").forEach((el) => { el.disabled = !here; });
+  $("dDictImportBtn").classList.toggle("disabled", !here);
+  $("dDictHint").innerHTML = here ? "Friendly names are only shown; queries keep the real names. Edit them in the <b>Dictionary</b> tab."
+    : c ? "Connect to this connection to import or export its dictionary (it is encrypted with the connection password). The switch is saved with the connection."
+      : "Save and connect to the connection to give it a dictionary.";
+}
+$("dDictImport").addEventListener("change", async (ev) => {
+  const f = ev.target.files[0]; ev.target.value = "";
+  if (!f) return;
+  dlgResult("busy", "Checking " + f.name + "…");
+  const show = (cls, html) => { const r = $("dResult"); r.hidden = false; r.className = "dresult alert " + (cls === "ok" ? "alert-success" : cls === "warn" ? "alert-warning" : "alert-danger"); r.innerHTML = html; };
+  try { await dictImportFile(f, show); } catch (e) { show("bad", esc(e.message)); }
+});
+$("dDictExport").addEventListener("click", async () => {
+  try {
+    const name = await dictExport($("dDictCreds").checked);
+    dlgResult("ok", `✔ Downloaded ${name}` + ($("dDictCreds").checked ? " – it holds the user name and password: keep it safe." : "."));
+  } catch (e) { dlgResult("bad", "✘ " + e.message); }
+});
 
 // ---- ☰ → Query backups (querybackup.go) ------------------------------------------
 const qb = { list: [], restore: null };
@@ -9802,6 +10182,8 @@ function showTab(tab) {
   prjTitleClose();
   $("dataPane").hidden = tab !== "data";
   $("defPane").hidden = tab !== "def";
+  $("dictPane").hidden = tab !== "dict";
+  if (tab === "dict") dictOpen();
   $("fddlPane").hidden = tab !== "fullddl";
   if (tab === "fullddl") fddlLoad();
   $("filesPane").hidden = tab !== "files";
@@ -10629,7 +11011,7 @@ function groupedGridHtml(res, sort, gidx, open) {
     return h;
   }).join("");
   const head = `<tr><th class="n">#</th>` + res.columns.map((c, i) =>
-    `<th data-col="${i}" title="${esc(c)} – click to sort the rows in their groups">${esc(c)}${sort && sort.col === i ? `<span class="dir">${sort.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("") + `</tr>`;
+    `<th data-col="${i}" title="${esc(c)} – click to sort the rows in their groups">${esc(dcol(res.table, c))}${sort && sort.col === i ? `<span class="dir">${sort.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("") + `</tr>`;
   const body = render(top, 0);
   return `<div class="grpbar">Grouped by <b>${gidx.map((i) => esc(res.columns[i])).join(" → ")}</b> · ${top.length.toLocaleString()} group${top.length === 1 ? "" : "s"}` +
     ` <span class="btn-group btn-group-sm" role="group" aria-label="Groups">` +
@@ -10655,7 +11037,7 @@ function gridHtml(res, sort, shown, page) {
     rows.sort((a, b) => cmp(a[1][col], b[1][col]) * dir);
   }
   const head = `<tr><th class="n">#</th>` + res.columns.map((c, i) =>
-    `<th data-col="${i}" title="${esc(c)} – click to sort">${esc(c)}${sort && sort.col === i ? `<span class="dir">${sort.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("") + `</tr>`;
+    `<th data-col="${i}" title="${esc(c)} – click to sort">${esc(dcol(res.table, c))}${sort && sort.col === i ? `<span class="dir">${sort.dir > 0 ? "▲" : "▼"}</span>` : ""}</th>`).join("") + `</tr>`;
   if (page) rows = rows.slice(page.from, page.from + page.size);
   const more = page ? 0 : rows.length - shown;
   if (more > 0) rows = rows.slice(0, shown);

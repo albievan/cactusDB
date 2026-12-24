@@ -529,7 +529,7 @@ func (s *Store) DeleteQuery(connID, id int64) error {
 // resealQueries re-encrypts a connection's queries, their versions and its
 // saved relationship views, from oldBox to newBox.
 func (s *Store) resealQueries(tx *sql.Tx, connID int64, oldBox, newBox *secretBox) error {
-	for _, t := range []struct{ table, purpose string }{{"queries", "query"}, {"query_versions", "query"}, {"rel_views", "relview"}} {
+	for _, t := range []struct{ table, purpose string }{{"queries", "query"}, {"query_versions", "query"}, {"rel_views", "relview"}, {"dictionaries", "dictionary"}} {
 		if err := s.resealTable(tx, t.table, t.purpose, connID, oldBox, newBox); err != nil {
 			return err
 		}

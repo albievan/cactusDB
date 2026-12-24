@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.62.61 — 2026-12-24
+
+- New **database dictionary**: friendly names for the tables, views and columns of each saved connection,
+  only shown (queries and every operation keep the real names; the database is never changed).
+  - **Use Dictionary** switch, saved per connection, in the connection's settings and the Dictionary tab.
+    When it's on, the object list, the tab title and the Data grid's column headers show the friendly
+    names. A missing name shows the real one.
+  - New **Dictionary** tab: every table and its columns, real beside friendly names, edited in place and
+    saved; search, *only named*, **Generate** (every table and column of the database, the names given
+    kept), **Import…** and **Export**.
+  - Import checks the file against the database. It reports invalid JSON, missing fields, wrong types,
+    duplicates and unknown tables or columns (with "did you mean" for a case mismatch) by their place
+    in the file, and changes nothing when there are errors. Unknown entries can be left out on request.
+  - Export writes every table and column (generated from the database when there is no dictionary
+    yet), to edit and import again. The user name and password are only included when you tick *with
+    user name and password*. Import never uses a file's connection settings.
+  - **Import Dictionary** and **Export Dictionary** in the connection's settings too.
+  - Kept in `cactus.conn.db`, encrypted with the connection's password (resealed when it changes,
+    deleted with the connection).
+  - API: `GET/PUT/DELETE /api/dictionary`, `PATCH /api/dictionary/entry`, `POST /api/dictionary/generate`,
+    `/validate`, `/import`, `GET /api/dictionary/export`, `PUT /api/dictionary/use`, and `useDict` on
+    saved connections.
+
 ## 1.62.60 — 2026-12-24
 
 - New **☰ → Query backups**: back up and restore the saved queries of the Advanced query builder.

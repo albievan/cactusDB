@@ -18,7 +18,8 @@ type SavedConn struct {
 	ID      int64  `json:"id"`
 	Name    string `json:"name"`
 	Created string `json:"created"`
-	Lock    string `json:"-"` // the connection password's key derivation; "" = none (see lock.go)
+	Lock    string `json:"-"`       // the connection password's key derivation; "" = none (see lock.go)
+	UseDict bool   `json:"useDict"` // show the dictionary's friendly names (dictionary.go)
 	ConnParams
 }
 
@@ -84,6 +85,9 @@ func (s *Store) init(path, keyFile string) error {
 		return err
 	}
 	if err := s.migrateLocks(); err != nil {
+		return err
+	}
+	if err := s.migrateDictionaries(); err != nil { // after the lock and options columns
 		return err
 	}
 	if err := s.migrateProjects(); err != nil {
@@ -222,11 +226,11 @@ func (s *Store) decrypt(c *SavedConn) error {
 	return nil
 }
 
-const connCols = `id, name, engine, host, port, username, password, database, created_at, lock, options`
+const connCols = `id, name, engine, host, port, username, password, database, created_at, lock, options, use_dict`
 
 func scanConn(sc interface{ Scan(...any) error }) (SavedConn, error) {
 	var c SavedConn
-	err := sc.Scan(&c.ID, &c.Name, &c.Engine, &c.Host, &c.Port, &c.Username, &c.Password, &c.Database, &c.Created, &c.Lock, &c.Options)
+	err := sc.Scan(&c.ID, &c.Name, &c.Engine, &c.Host, &c.Port, &c.Username, &c.Password, &c.Database, &c.Created, &c.Lock, &c.Options, &c.UseDict)
 	return c, err
 }
 
@@ -308,7 +312,7 @@ func (s *Store) Delete(id int64, box *secretBox) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, table := range []string{"queries", "query_versions", "rel_views"} {
+	for _, table := range []string{"queries", "query_versions", "rel_views", "dictionaries"} {
 		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE conn_id = ?`, id); err != nil {
 			return err
 		}
